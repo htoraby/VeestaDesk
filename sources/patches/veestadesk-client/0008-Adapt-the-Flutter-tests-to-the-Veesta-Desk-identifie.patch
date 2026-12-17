@@ -1,7 +1,7 @@
 From 045205352ef2ec1f32d6ba6301ad5fd6b4757871 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:41:41 +0000
-Subject: [PATCH 08/14] Adapt the Flutter tests to the Veesta Desk identifiers
+Subject: [PATCH 08/15] Adapt the Flutter tests to the Veesta Desk identifiers
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS

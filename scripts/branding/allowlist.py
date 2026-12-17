@@ -24,4 +24,24 @@ ENTRIES = [
      "source comment in the shared hbb_common library describing upstream protocol behaviour (kept verbatim to keep the fork minimal)"),
     ("*", "libs/hbb_common/tests/*.rs", None, 6,
      "upstream integration-test fixtures of hbb_common (process-local names and payloads, never shown to users)"),
+
+    # --- compiled artifacts and package contents -----------------------------
+    # `strings` shows fragments, so some protected values lose the context the
+    # source-level patterns rely on. Each entry names the exact fragment.
+    ("binary", "*", r"^rustdeskH3$", 4,
+     "first eight bytes of the wire value `rustdesk_idd`, compiled as an inline comparison (src/virtual_display_manager.rs)"),
+    ("binary", "*", r"upgrade_rustdesk|rustdesk docs ", 4,
+     "fragment of a protected identifier split by string merging: the translation key of the upstream commercial server or a message-box help-link key"),
+    ("binary", "*", r"^\s*RustDesk\)?\s*$", 7,
+     "the upstream name on its own: the attribution constant (hbb_common::branding::UPSTREAM_NAME) and pieces of the localized derivative notice whose non-ASCII neighbours `strings` drops"),
+    ("binary", "*", r"RUSTDESK_HWCODEC_|Testing decoder: ", 5,
+     "environment variable of the third-party hardware-codec crate (rustdesk-org/hwcodec)"),
+    ("binary", "*libdesktop_multi_window_plugin.so", None, 5,
+     "log and symbol strings inside the third-party Flutter plugin rustdesk_desktop_multi_window"),
+    ("binary", "*NOTICE.md", None, 7, "derivative-work notice shipped with the package (AGPL-3.0 attribution)"),
+    ("binary", "*README.md", None, 7, "README of the release archive: states that the product is a modified version of the upstream project"),
+    ("binary", "*BUILD-INFO.txt", None, 6, "build record naming the upstream release the binaries were built from"),
+    ("binary", "*copyright", None, 7, "licence text"),
+    ("binary", "*LICENSE", None, 7, "licence text"),
+    ("binary", "*LICENCE", None, 7, "licence text"),
 ]

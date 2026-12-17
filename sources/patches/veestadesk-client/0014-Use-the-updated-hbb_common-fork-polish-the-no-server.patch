@@ -1,7 +1,7 @@
 From 589dd84d4345face82a12b35f1a473d6d3636c3f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 23:07:13 +0000
-Subject: [PATCH 14/14] Use the updated hbb_common fork; polish the no-server
+Subject: [PATCH 14/15] Use the updated hbb_common fork; polish the no-server
  state
 
 - hbb_common: fixed branding self-test and documentation of the

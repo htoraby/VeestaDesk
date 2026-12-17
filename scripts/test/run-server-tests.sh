@@ -60,4 +60,5 @@ if grep -qi "rustdesk" "$RUN/hbbs.log" "$RUN/hbbr.log"; then bad "server logs ca
 if kill -0 "$HBBS_PID" 2>/dev/null && kill -0 "$HBBR_PID" 2>/dev/null; then ok "both servers still running after the checks"; else bad "a server exited"; fi
 [ -f "$RUN/db_v2.sqlite3" ] && ok "peer database created" || bad "peer database created"
 mkdir -p "$VEESTA_ROOT/reports/logs"; cp "$RUN/hbbs.log" "$VEESTA_ROOT/reports/logs/server-smoke-hbbs.log"; cp "$RUN/hbbr.log" "$VEESTA_ROOT/reports/logs/server-smoke-hbbr.log"
+printf '%s\n' "binaries: $BIN" "${RESULTS[@]}" > "$VEESTA_ROOT/reports/logs/server-tests-results.txt"
 summary "server tests"

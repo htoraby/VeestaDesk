@@ -1,0 +1,34 @@
+From efbdcc3b008f009627a3aed2aa0e526e13a2a059 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 23:25:31 +0000
+Subject: [PATCH 15/15] CI: provide unzip for the Flutter setup action on
+ Windows
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ .github/workflows/veestadesk-windows.yml | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/.github/workflows/veestadesk-windows.yml b/.github/workflows/veestadesk-windows.yml
+index 2a6e99469..2556045b1 100644
+--- a/.github/workflows/veestadesk-windows.yml
++++ b/.github/workflows/veestadesk-windows.yml
+@@ -210,6 +210,14 @@ jobs:
+         with:
+           version: ${{ env.LLVM_VERSION }}
+ 
++      # The pinned flutter-action unpacks the SDK with `unzip`, which the
++      # windows-2022 image no longer provides in Git Bash.
++      - name: Provide unzip
++        shell: pwsh
++        run: |
++          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip --no-progress -y }
++          unzip -v | Select-Object -First 1
++
+       - name: Install flutter
+         uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0; https://github.com/subosito/flutter-action/issues/277
+         with:
+-- 
+2.43.0
+

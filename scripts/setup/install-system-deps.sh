@@ -26,5 +26,5 @@ $SUDO apt-get install -y --no-install-recommends \
   dbus-x11 at-spi2-core fonts-dejavu-core fonts-noto-core \
   libxdo3 libpulse0 libappindicator3-1 gstreamer1.0-plugins-base \
   gstreamer1.0-pipewire librsvg2-bin icnsutils icoutils binutils sqlite3 \
-  netcat-openbsd iproute2 procps
+  netcat-openbsd iproute2 procps cpio musl-tools
 echo "system dependencies installed"

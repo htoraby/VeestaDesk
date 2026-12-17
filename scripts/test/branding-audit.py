@@ -181,7 +181,9 @@ class Audit:
             line = lines[i]
             prot = rules._in_spans(spans, m.start())
             a = allow_reason("binary", label, line)
-            if prot:
+            if a:      # an explicit entry describes a binary string better than a generic pattern
+                self.keep(project, a[0], "compiled binary: " + a[1], label, 0, m.group(0))
+            elif prot:
                 self.keep(project, prot[0], "compiled binary: " + prot[1], label, 0, m.group(0))
             elif a:
                 self.keep(project, a[0], "compiled binary: " + a[1], label, 0, m.group(0))
@@ -200,6 +202,8 @@ class Audit:
                     self.bad(project, rel, "artifact name", name)
                 if name.endswith(".deb"):
                     self.scan_deb(project, rel, path)
+                elif name.endswith(".rpm"):
+                    self.scan_rpm(project, rel, path)
                 elif name.endswith((".tar.gz", ".tgz")):
                     with tempfile.TemporaryDirectory() as tmp:
                         subprocess.run(["tar", "-xzf", path, "-C", tmp], check=False)
@@ -243,13 +247,28 @@ class Audit:
                         le = text.find("\n", m.start())
                         line = text[ls:le if le >= 0 else len(text)]
                         prot = rules._in_spans(spans, m.start())
-                        a = allow_reason("binary", label, line)
+                        a = allow_reason("binary", f"{label}!{inner}", line)
                         if prot:
                             self.keep(project, prot[0], "packaged file: " + prot[1], f"{label}!{inner}", 0, m.group(0))
                         elif a:
                             self.keep(project, a[0], "packaged file: " + a[1], f"{label}!{inner}", 0, m.group(0))
                         else:
                             self.bad(project, f"{label}!{inner}", m.group(0), line)
+
+    def scan_rpm(self, project, label, path):
+        import shutil
+        if not (shutil.which("rpm2cpio") and shutil.which("cpio")):
+            self.notes.append(f"{label}: rpm2cpio/cpio not available, package contents not scanned")
+            return
+        info = subprocess.run(["rpm", "-qpi", path], capture_output=True, text=True).stdout
+        for m in rules.BRAND_RE.finditer(info):
+            ls = info.rfind("\n", 0, m.start()) + 1
+            self.bad(project, f"{label} (package metadata)", m.group(0), info[ls:info.find("\n", m.start())])
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(f"rpm2cpio '{path}' | cpio -idm --quiet", shell=True, cwd=tmp, check=False,
+                           stderr=subprocess.DEVNULL)
+            self.scan_tree(project, label, tmp)
+        self.stats[(project, "packages")] += 1
 
     def scan_deb(self, project, label, path):
         info = subprocess.run(["dpkg-deb", "-I", path], capture_output=True, text=True).stdout
