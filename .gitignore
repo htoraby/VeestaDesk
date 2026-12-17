@@ -1,0 +1,15 @@
+# The client and server are separate Git repositories (see documentation/README.md).
+# They are restored by scripts/setup/fetch-sources.sh from upstream + sources/*.bundle.
+/veestadesk/
+/veestadesk-server/
+/hbb_common/
+
+# Downloaded SDKs and build caches (recreated by scripts/setup/*)
+/toolchains/*
+!/toolchains/README.md
+
+# Scratch
+/tmp/
+*.log
+__pycache__/
+*.pyc

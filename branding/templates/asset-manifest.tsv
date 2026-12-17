@@ -1,0 +1,72 @@
+project	path	format	purpose
+veestadesk	res/icon.png	PNG 1024x1024	master raster icon (flutter_launcher_icons input)
+veestadesk	res/32x32.png	PNG 32x32	Linux/cargo-bundle icon
+veestadesk	res/64x64.png	PNG 64x64	Linux/cargo-bundle icon
+veestadesk	res/128x128.png	PNG 128x128	Linux/cargo-bundle icon
+veestadesk	res/128x128@2x.png	PNG 256x256	hicolor 256x256 icon in deb/rpm
+veestadesk	res/icon.ico	ICO 16/20/24/32/40/48/64/96/256	Windows executable icon (Rust winres)
+veestadesk	res/tray-icon.ico	ICO 16/32	Windows tray icon
+veestadesk	flutter/windows/runner/resources/app_icon.ico	ICO 16/20/24/32/40/48/64/96/256	Windows Flutter runner icon
+veestadesk	res/mac-icon.png	PNG 1024x1024 (artwork at 82%)	macOS icon master (padded)
+veestadesk	flutter/macos/Runner/AppIcon.icns	ICNS 16-1024	macOS application icon
+veestadesk	res/mac-tray-dark-x2.png	PNG 60x60 black glyph, transparent	macOS menu-bar icon for light menu bars
+veestadesk	res/mac-tray-light-x2.png	PNG 48x48 white glyph, transparent	macOS menu-bar icon for dark menu bars
+veestadesk	res/scalable.svg	SVG (copied from branding/icons/veestadesk-icon.svg)	hicolor scalable icon in deb/rpm
+veestadesk	res/logo.svg	SVG (copied from branding/icons/veestadesk-icon.svg)	logo used by the legacy UI and docs
+veestadesk	res/design.svg	SVG (copied from branding/icons/veestadesk-icon.svg)	design source
+veestadesk	flutter/assets/icon.svg	SVG (copied from branding/icons/veestadesk-icon.svg)	in-app icon (title bar, home page)
+veestadesk	res/logo-header.svg	SVG (copied from branding/logos/veestadesk-logo-header.svg)	README header
+veestadesk	res/veestadesk-banner.svg	SVG (copied from branding/logos/veestadesk-logo.svg)	horizontal logo
+veestadesk	flutter/android/app/src/main/res/mipmap-mdpi/ic_launcher.png	PNG 48x48	Android legacy launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png	PNG 48x48	Android round launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png	PNG 108x108 (artwork at 56%)	Android adaptive icon foreground (safe zone)
+veestadesk	flutter/android/app/src/main/res/mipmap-mdpi/ic_stat_logo.png	PNG 24x24 white glyph, transparent	Android notification icon
+veestadesk	flutter/android/app/src/main/res/mipmap-hdpi/ic_launcher.png	PNG 72x72	Android legacy launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png	PNG 72x72	Android round launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png	PNG 162x162 (artwork at 56%)	Android adaptive icon foreground (safe zone)
+veestadesk	flutter/android/app/src/main/res/mipmap-hdpi/ic_stat_logo.png	PNG 36x36 white glyph, transparent	Android notification icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png	PNG 96x96	Android legacy launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png	PNG 96x96	Android round launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png	PNG 216x216 (artwork at 56%)	Android adaptive icon foreground (safe zone)
+veestadesk	flutter/android/app/src/main/res/mipmap-xhdpi/ic_stat_logo.png	PNG 48x48 white glyph, transparent	Android notification icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png	PNG 144x144	Android legacy launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png	PNG 144x144	Android round launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png	PNG 324x324 (artwork at 56%)	Android adaptive icon foreground (safe zone)
+veestadesk	flutter/android/app/src/main/res/mipmap-xxhdpi/ic_stat_logo.png	PNG 72x72 white glyph, transparent	Android notification icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png	PNG 192x192	Android legacy launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png	PNG 192x192	Android round launcher icon
+veestadesk	flutter/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png	PNG 432x432 (artwork at 56%)	Android adaptive icon foreground (safe zone)
+veestadesk	flutter/android/app/src/main/res/mipmap-xxxhdpi/ic_stat_logo.png	PNG 96x96 white glyph, transparent	Android notification icon
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@1x.png	PNG 20x20	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@2x.png	PNG 40x40	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@3x.png	PNG 60x60	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@1x.png	PNG 29x29	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@2x.png	PNG 58x58	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@3x.png	PNG 87x87	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@1x.png	PNG 40x40	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@2x.png	PNG 80x80	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@3x.png	PNG 120x120	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-60x60@2x.png	PNG 120x120	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-60x60@3x.png	PNG 180x180	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-76x76@1x.png	PNG 76x76	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-76x76@2x.png	PNG 152x152	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png	PNG 167x167	iOS application icon (no alpha)
+veestadesk	flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png	PNG 1024x1024	iOS application icon (no alpha)
+veestadesk	fastlane/metadata/android/en-US/images/icon.png	PNG 256x256	store listing icon
+veestadesk	libs/portable/src/res/label.png	PNG 96x32 white text, transparent	Windows portable-packer splash label
+veestadesk-server	ui/icons/32x32.png	PNG 32x32	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/128x128.png	PNG 128x128	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/128x128@2x.png	PNG 256x256	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/icon.png	PNG 512x512	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square30x30Logo.png	PNG 30x30	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square44x44Logo.png	PNG 44x44	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square71x71Logo.png	PNG 71x71	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square89x89Logo.png	PNG 89x89	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square107x107Logo.png	PNG 107x107	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square142x142Logo.png	PNG 142x142	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square150x150Logo.png	PNG 150x150	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square284x284Logo.png	PNG 284x284	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/Square310x310Logo.png	PNG 310x310	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/StoreLogo.png	PNG 50x50	Windows server GUI (Tauri) icon
+veestadesk-server	ui/icons/icon.ico	ICO 16/24/32/48/64/256	Windows server GUI icon
+veestadesk-server	ui/icons/icon.icns	ICNS 16-1024	server GUI icon (macOS format required by Tauri)

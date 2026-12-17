@@ -1,0 +1,167 @@
+From 95784e2e2becc67276b0f60808ab98a85792b4aa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:05:47 +0000
+Subject: [PATCH 2/2] Use veesta.com for product web pages and test host names
+
+The company web domain is veesta.com. Product pages (website, docs,
+privacy, download, support) default to the same paths the upstream site
+uses, under that domain, and remain overridable at build time. Host-name
+fixtures in the unit tests use the same domain.
+
+Service endpoints (ID server, relay, API, update) still have no default:
+a server is only usable together with its public key.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/branding.rs      | 68 +++++++++++++++++++++++++++++++++-----------
+ src/socket_client.rs |  6 ++--
+ 2 files changed, 55 insertions(+), 19 deletions(-)
+
+diff --git a/src/branding.rs b/src/branding.rs
+index 24de2cd..cbb1637 100644
+--- a/src/branding.rs
++++ b/src/branding.rs
+@@ -25,8 +25,11 @@
+ //!
+ //! # Endpoints
+ //!
+-//! No Veesta Desk infrastructure address is compiled in by default. A build
+-//! for a production deployment supplies its own values through environment
++//! Product web pages default to the company site, `veesta.com` (the upstream
++//! `veesta.com` pages map to the same paths there). No *service* address —
++//! ID server, relay, API or update endpoint — is compiled in by default,
++//! because a server is only usable together with its public key. A build for
++//! a production deployment supplies its own values through environment
+ //! variables that are read **at compile time**:
+ //!
+ //! | Variable | Meaning |
+@@ -36,14 +39,14 @@
+ //! | `VEESTADESK_API_SERVER` | API server URL, optional |
+ //! | `VEESTADESK_SERVER_PUBLIC_KEY` | Ed25519 public key of the ID server (base64) |
+ //! | `VEESTADESK_UPDATE_URL` | version-check endpoint; update checks are off when unset |
+-//! | `VEESTADESK_WEBSITE_URL` | product website |
+-//! | `VEESTADESK_SUPPORT_URL` | support / help page |
+-//! | `VEESTADESK_DOCS_URL` | documentation base URL |
+-//! | `VEESTADESK_PRIVACY_URL` | privacy statement |
+-//! | `VEESTADESK_DOWNLOAD_URL` | download page offered when a new version exists |
++//! | `VEESTADESK_WEBSITE_URL` | product website (default `https://veesta.com`) |
++//! | `VEESTADESK_SUPPORT_URL` | support page (default `https://veesta.com/docs/en/technical-support`) |
++//! | `VEESTADESK_DOCS_URL` | documentation base URL (default `https://veesta.com/docs/en`) |
++//! | `VEESTADESK_PRIVACY_URL` | privacy statement (default `https://veesta.com/privacy.html`) |
++//! | `VEESTADESK_DOWNLOAD_URL` | download page (default `https://veesta.com/download`) |
+ //! | `VEESTADESK_SOURCE_URL` | where the Corresponding Source is offered (AGPL) |
+ //!
+-//! When a value is absent the feature that needs it is disabled or hidden.
++//! When a service value is absent the feature that needs it is disabled or hidden.
+ //! The software never falls back to the upstream project's public servers.
+ //! Users can still configure servers at run time (Settings → Network, an
+ //! imported configuration string, or `--config`); those settings take
+@@ -56,6 +59,13 @@ const fn or_empty(v: Option<&'static str>) -> &'static str {
+     }
+ }
+ 
++const fn or_default(v: Option<&'static str>, default: &'static str) -> &'static str {
++    match v {
++        Some(s) => s,
++        None => default,
++    }
++}
++
+ /// Identifier form of the product name (no spaces).
+ pub const APP_NAME: &str = "VeestaDesk";
+ /// Human-readable product name.
+@@ -67,6 +77,10 @@ pub const ORG: &str = "com.veesta";
+ /// Application identifier (bundle id / application id).
+ pub const APP_ID: &str = "com.veesta.veestadesk";
+ 
++/// Company web domain. Every upstream web property (`veesta.com` and its
++/// subdomains) corresponds to the same host name and path under this domain.
++pub const COMPANY_DOMAIN: &str = "veesta.com";
++
+ /// Human-readable server product names.
+ pub const SERVER_DISPLAY_NAME: &str = "Veesta Desk Server";
+ pub const ID_SERVER_DISPLAY_NAME: &str = "Veesta Desk ID/Rendezvous Server";
+@@ -87,13 +101,26 @@ pub const RELAY_SERVER: &str = or_empty(option_env!("VEESTADESK_RELAY_SERVER"));
+ pub const API_SERVER: &str = or_empty(option_env!("VEESTADESK_API_SERVER"));
+ pub const SERVER_PUBLIC_KEY: &str = or_empty(option_env!("VEESTADESK_SERVER_PUBLIC_KEY"));
+ pub const UPDATE_URL: &str = or_empty(option_env!("VEESTADESK_UPDATE_URL"));
+-pub const WEBSITE_URL: &str = or_empty(option_env!("VEESTADESK_WEBSITE_URL"));
+-pub const SUPPORT_URL: &str = or_empty(option_env!("VEESTADESK_SUPPORT_URL"));
+-pub const DOCS_URL: &str = or_empty(option_env!("VEESTADESK_DOCS_URL"));
+-pub const PRIVACY_URL: &str = or_empty(option_env!("VEESTADESK_PRIVACY_URL"));
+-pub const DOWNLOAD_URL: &str = or_empty(option_env!("VEESTADESK_DOWNLOAD_URL"));
+ pub const SOURCE_URL: &str = or_empty(option_env!("VEESTADESK_SOURCE_URL"));
+ 
++// ---- product web pages (default: the company site, veesta.com) -------------
++// These mirror the upstream site layout under the company domain; each can
++// be overridden at build time.
++pub const WEBSITE_URL: &str = or_default(option_env!("VEESTADESK_WEBSITE_URL"), "https://veesta.com");
++pub const SUPPORT_URL: &str = or_default(
++    option_env!("VEESTADESK_SUPPORT_URL"),
++    "https://veesta.com/docs/en/technical-support",
++);
++pub const DOCS_URL: &str = or_default(option_env!("VEESTADESK_DOCS_URL"), "https://veesta.com/docs/en");
++pub const PRIVACY_URL: &str = or_default(
++    option_env!("VEESTADESK_PRIVACY_URL"),
++    "https://veesta.com/privacy.html",
++);
++pub const DOWNLOAD_URL: &str = or_default(
++    option_env!("VEESTADESK_DOWNLOAD_URL"),
++    "https://veesta.com/download",
++);
++
+ /// Compiled-in ID servers. Empty unless `VEESTADESK_ID_SERVER` was set.
+ pub const DEFAULT_ID_SERVERS: &[&str] = if ID_SERVER.is_empty() {
+     &[]
+@@ -168,17 +195,26 @@ mod tests {
+     #[test]
+     fn no_upstream_service_is_a_default() {
+         for v in [ID_SERVER, RELAY_SERVER, API_SERVER, UPDATE_URL, WEBSITE_URL, SUPPORT_URL] {
+-            assert!(!v.contains("rustdesk.com"), "upstream endpoint compiled in: {v}");
++            assert!(!v.contains("veesta.com"), "upstream endpoint compiled in: {v}");
+         }
+         assert_eq!(DEFAULT_ID_SERVERS.is_empty(), ID_SERVER.is_empty());
+     }
+ 
+     #[test]
+-    fn docs_url_is_empty_without_a_docs_site() {
++    fn docs_url_joins_base_and_path() {
+         if DOCS_URL.is_empty() {
+             assert_eq!(docs_url("client/linux/"), "");
+         } else {
+-            assert!(docs_url("/client/linux/").starts_with(DOCS_URL.trim_end_matches('/')));
++            let base = DOCS_URL.trim_end_matches('/');
++            assert_eq!(docs_url("/client/linux/"), format!("{base}/client/linux/"));
++            assert_eq!(docs_url(""), format!("{base}/"));
++        }
++    }
++
++    #[test]
++    fn web_pages_default_to_the_company_domain() {
++        if option_env!("VEESTADESK_WEBSITE_URL").is_none() {
++            assert_eq!(WEBSITE_URL, format!("https://{COMPANY_DOMAIN}"));
+         }
+     }
+ }
+diff --git a/src/socket_client.rs b/src/socket_client.rs
+index 4cb0bf2..94c9398 100644
+--- a/src/socket_client.rs
++++ b/src/socket_client.rs
+@@ -234,10 +234,10 @@ mod tests {
+             "1.1.1.1.nip.io:8080"
+         );
+         assert_eq!(
+-            ipv4_to_ipv6("rustdesk.com".to_owned(), false),
+-            "rustdesk.com"
++            ipv4_to_ipv6("veesta.com".to_owned(), false),
++            "veesta.com"
+         );
+-        if ("rustdesk.com:80")
++        if ("veesta.com:80")
+             .to_socket_addrs()
+             .unwrap()
+             .next()
+-- 
+2.43.0
+

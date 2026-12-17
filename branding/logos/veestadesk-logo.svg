@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 320" width="1340" height="320">
+  <title>Veesta Desk — TEMPORARY placeholder logo (not official company artwork)</title>
+  <defs>
+    <linearGradient id="vd-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14b8a6"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(20 20) scale(0.2734375)">
+    <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224" fill="url(#vd-bg)"/>
+    <path fill="#ffffff" d="M120 300h105l97 310 97-310h105L375 724H269z"/>
+    <path fill="#ffffff" fill-rule="evenodd" d="M560 300h132a212 212 0 0 1 0 424H560zM656 396v232h36a116 116 0 0 0 0-232z"/>
+  </g>
+  <text x="350" y="190" font-family="'DejaVu Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="140" font-weight="700" fill="#0f172a">Veesta Desk</text>
+  <text x="356" y="262" font-family="'DejaVu Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" fill="#64748b">temporary placeholder logo</text>
+</svg>

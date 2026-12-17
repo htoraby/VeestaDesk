@@ -1,0 +1,344 @@
+From c3320568992214b13e814bc9568b79f540622800 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 21:58:48 +0000
+Subject: [PATCH 1/2] Add Veesta Desk branding module and remove upstream
+ service defaults
+
+Veesta Desk is a modified derivative of RustDesk. This commit introduces
+src/branding.rs as the single definition of the product identity and of
+the build-time service endpoints, and wires it into the shared config:
+
+- APP_NAME defaults to the identifier form "VeestaDesk" and ORG to
+  "com.veesta", so configuration, log and IPC locations are separate from
+  an installed RustDesk.
+- RENDEZVOUS_SERVERS and RS_PUB_KEY no longer point at the upstream public
+  service. They are empty unless VEESTADESK_ID_SERVER and
+  VEESTADESK_SERVER_PUBLIC_KEY are supplied at build time.
+- Config::get_rendezvous_server() returns "" when no server is configured
+  instead of a bare ":21116".
+- The version-check URL comes from VEESTADESK_UPDATE_URL; with no value the
+  caller skips the check, so nothing is sent to api.rustdesk.com.
+- Help-link targets are derived from VEESTADESK_DOCS_URL. The link keys are
+  wire identifiers and keep their upstream spelling.
+
+The wire protocol, key handling and cryptography are unchanged.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/branding.rs | 184 ++++++++++++++++++++++++++++++++++++++++++++++++
+ src/config.rs   |  47 ++++++++++---
+ src/lib.rs      |  12 +++-
+ 3 files changed, 230 insertions(+), 13 deletions(-)
+ create mode 100644 src/branding.rs
+
+diff --git a/src/branding.rs b/src/branding.rs
+new file mode 100644
+index 0000000..24de2cd
+--- /dev/null
++++ b/src/branding.rs
+@@ -0,0 +1,184 @@
++//! Product identity of Veesta Desk.
++//!
++//! Veesta Desk is a modified derivative of RustDesk
++//! (<https://github.com/rustdesk/rustdesk>), which is Copyright (c) Purslane
++//! Tech Pte. Ltd. and the RustDesk contributors and licensed under AGPL-3.0.
++//! That notice is attribution required by the licence, not product branding,
++//! and must be kept.
++//!
++//! This module is the single place where the product name, the application
++//! identifiers and the build-time service endpoints are defined, both for the
++//! client (`veestadesk`) and for the server (`veestadesk-server`). Company
++//! artwork lives in the workspace `branding/` directory.
++//!
++//! # Names
++//!
++//! Two spellings are needed because the original code used one string for
++//! both purposes:
++//!
++//! * [`APP_NAME`] (`VeestaDesk`) is the *identifier* form. It names things a
++//!   program looks up: configuration and log directories, IPC sockets and
++//!   pipes, registry keys, the Windows service, the install directory and the
++//!   executable. It must not contain spaces.
++//! * [`APP_DISPLAY_NAME`] (`Veesta Desk`) is the *human-readable* form shown
++//!   in window titles, menus, dialogs and notifications.
++//!
++//! # Endpoints
++//!
++//! No Veesta Desk infrastructure address is compiled in by default. A build
++//! for a production deployment supplies its own values through environment
++//! variables that are read **at compile time**:
++//!
++//! | Variable | Meaning |
++//! | --- | --- |
++//! | `VEESTADESK_ID_SERVER` | ID / rendezvous server (`host` or `host:port`) |
++//! | `VEESTADESK_RELAY_SERVER` | relay server (`host` or `host:port`), optional |
++//! | `VEESTADESK_API_SERVER` | API server URL, optional |
++//! | `VEESTADESK_SERVER_PUBLIC_KEY` | Ed25519 public key of the ID server (base64) |
++//! | `VEESTADESK_UPDATE_URL` | version-check endpoint; update checks are off when unset |
++//! | `VEESTADESK_WEBSITE_URL` | product website |
++//! | `VEESTADESK_SUPPORT_URL` | support / help page |
++//! | `VEESTADESK_DOCS_URL` | documentation base URL |
++//! | `VEESTADESK_PRIVACY_URL` | privacy statement |
++//! | `VEESTADESK_DOWNLOAD_URL` | download page offered when a new version exists |
++//! | `VEESTADESK_SOURCE_URL` | where the Corresponding Source is offered (AGPL) |
++//!
++//! When a value is absent the feature that needs it is disabled or hidden.
++//! The software never falls back to the upstream project's public servers.
++//! Users can still configure servers at run time (Settings → Network, an
++//! imported configuration string, or `--config`); those settings take
++//! precedence over the compiled-in defaults.
++
++const fn or_empty(v: Option<&'static str>) -> &'static str {
++    match v {
++        Some(s) => s,
++        None => "",
++    }
++}
++
++/// Identifier form of the product name (no spaces).
++pub const APP_NAME: &str = "VeestaDesk";
++/// Human-readable product name.
++pub const APP_DISPLAY_NAME: &str = "Veesta Desk";
++/// Lowercase form used for executables, packages and URL schemes.
++pub const APP_NAME_LOWER: &str = "veestadesk";
++/// Organisation qualifier (reverse DNS).
++pub const ORG: &str = "com.veesta";
++/// Application identifier (bundle id / application id).
++pub const APP_ID: &str = "com.veesta.veestadesk";
++
++/// Human-readable server product names.
++pub const SERVER_DISPLAY_NAME: &str = "Veesta Desk Server";
++pub const ID_SERVER_DISPLAY_NAME: &str = "Veesta Desk ID/Rendezvous Server";
++pub const RELAY_SERVER_DISPLAY_NAME: &str = "Veesta Desk Relay Server";
++pub const UTILS_DISPLAY_NAME: &str = "Veesta Desk Utilities";
++
++/// Upstream attribution (required by AGPL-3.0; do not remove).
++pub const UPSTREAM_NAME: &str = "RustDesk";
++pub const UPSTREAM_URL: &str = "https://github.com/rustdesk/rustdesk";
++pub const UPSTREAM_SERVER_URL: &str = "https://github.com/rustdesk/rustdesk-server";
++pub const UPSTREAM_COPYRIGHT: &str =
++    "Copyright (c) Purslane Tech Pte. Ltd. and the RustDesk contributors";
++pub const LICENSE_NAME: &str = "GNU Affero General Public License v3.0 (AGPL-3.0)";
++
++// ---- build-time endpoints (empty string == not configured) ----------------
++pub const ID_SERVER: &str = or_empty(option_env!("VEESTADESK_ID_SERVER"));
++pub const RELAY_SERVER: &str = or_empty(option_env!("VEESTADESK_RELAY_SERVER"));
++pub const API_SERVER: &str = or_empty(option_env!("VEESTADESK_API_SERVER"));
++pub const SERVER_PUBLIC_KEY: &str = or_empty(option_env!("VEESTADESK_SERVER_PUBLIC_KEY"));
++pub const UPDATE_URL: &str = or_empty(option_env!("VEESTADESK_UPDATE_URL"));
++pub const WEBSITE_URL: &str = or_empty(option_env!("VEESTADESK_WEBSITE_URL"));
++pub const SUPPORT_URL: &str = or_empty(option_env!("VEESTADESK_SUPPORT_URL"));
++pub const DOCS_URL: &str = or_empty(option_env!("VEESTADESK_DOCS_URL"));
++pub const PRIVACY_URL: &str = or_empty(option_env!("VEESTADESK_PRIVACY_URL"));
++pub const DOWNLOAD_URL: &str = or_empty(option_env!("VEESTADESK_DOWNLOAD_URL"));
++pub const SOURCE_URL: &str = or_empty(option_env!("VEESTADESK_SOURCE_URL"));
++
++/// Compiled-in ID servers. Empty unless `VEESTADESK_ID_SERVER` was set.
++pub const DEFAULT_ID_SERVERS: &[&str] = if ID_SERVER.is_empty() {
++    &[]
++} else {
++    &[ID_SERVER]
++};
++
++/// Display name for an application name: the stock product is shown as
++/// "Veesta Desk"; a custom application name is shown unchanged.
++pub fn display_name(app_name: &str) -> String {
++    if app_name == APP_NAME {
++        APP_DISPLAY_NAME.to_owned()
++    } else {
++        app_name.to_owned()
++    }
++}
++
++/// True when an ID server was compiled into this build.
++pub fn has_builtin_id_server() -> bool {
++    !ID_SERVER.is_empty()
++}
++
++/// True when this build knows where to ask for new versions.
++pub fn has_update_url() -> bool {
++    !UPDATE_URL.is_empty()
++}
++
++/// Look up a product URL by name. Returns "" when it is not configured.
++pub fn product_url(name: &str) -> &'static str {
++    match name {
++        "website" => WEBSITE_URL,
++        "support" => SUPPORT_URL,
++        "docs" => DOCS_URL,
++        "privacy" => PRIVACY_URL,
++        "download" => DOWNLOAD_URL,
++        "source" => SOURCE_URL,
++        "update" => UPDATE_URL,
++        "upstream" => UPSTREAM_URL,
++        _ => "",
++    }
++}
++
++/// `DOCS_URL` joined with `path`, or "" when no documentation site is
++/// configured (callers then show no link at all).
++pub fn docs_url(path: &str) -> String {
++    if DOCS_URL.is_empty() {
++        return String::new();
++    }
++    let base = DOCS_URL.trim_end_matches('/');
++    let path = path.trim_start_matches('/');
++    if path.is_empty() {
++        format!("{base}/")
++    } else {
++        format!("{base}/{path}")
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn names_are_consistent() {
++        assert!(!APP_NAME.contains(' '));
++        assert_eq!(APP_NAME.to_lowercase(), APP_NAME_LOWER);
++        assert_eq!(APP_DISPLAY_NAME.replace(' ', ""), APP_NAME);
++        assert_eq!(APP_ID, format!("{ORG}.{APP_NAME_LOWER}"));
++        assert_eq!(display_name(APP_NAME), APP_DISPLAY_NAME);
++        assert_eq!(display_name("Custom"), "Custom");
++    }
++
++    #[test]
++    fn no_upstream_service_is_a_default() {
++        for v in [ID_SERVER, RELAY_SERVER, API_SERVER, UPDATE_URL, WEBSITE_URL, SUPPORT_URL] {
++            assert!(!v.contains("rustdesk.com"), "upstream endpoint compiled in: {v}");
++        }
++        assert_eq!(DEFAULT_ID_SERVERS.is_empty(), ID_SERVER.is_empty());
++    }
++
++    #[test]
++    fn docs_url_is_empty_without_a_docs_site() {
++        if DOCS_URL.is_empty() {
++            assert_eq!(docs_url("client/linux/"), "");
++        } else {
++            assert!(docs_url("/client/linux/").starts_with(DOCS_URL.trim_end_matches('/')));
++        }
++    }
++}
+diff --git a/src/config.rs b/src/config.rs
+index 3a84920..1652122 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -54,7 +54,7 @@ const CONFIG_STORE_LOG_INTERVAL: Duration = Duration::from_secs(30);
+ 
+ #[cfg(target_os = "macos")]
+ lazy_static::lazy_static! {
+-    pub static ref ORG: RwLock<String> = RwLock::new("com.carriez".to_owned());
++    pub static ref ORG: RwLock<String> = RwLock::new(crate::branding::ORG.to_owned());
+ }
+ 
+ type Size = (i32, i32, i32, i32);
+@@ -68,7 +68,7 @@ lazy_static::lazy_static! {
+     static ref ONLINE: Mutex<HashMap<String, i64>> = Default::default();
+     pub static ref PROD_RENDEZVOUS_SERVER: RwLock<String> = RwLock::new("".to_owned());
+     pub static ref EXE_RENDEZVOUS_SERVER: RwLock<String> = Default::default();
+-    pub static ref APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());
++    pub static ref APP_NAME: RwLock<String> = RwLock::new(crate::branding::APP_NAME.to_owned());
+     static ref KEY_PAIR: Mutex<Option<KeyPair>> = Default::default();
+     static ref USER_DEFAULT_CONFIG: RwLock<(UserDefaultConfig, Instant)> = RwLock::new((UserDefaultConfig::load(), Instant::now()));
+     pub static ref NEW_STORED_PEER_CONFIG: Mutex<HashSet<String>> = Default::default();
+@@ -96,14 +96,31 @@ lazy_static::lazy_static! {
+     pub static ref APP_HOME_DIR: RwLock<String> = Default::default();
+ }
+ 
+-pub const LINK_DOCS_HOME: &str = "https://rustdesk.com/docs/en/";
+-pub const LINK_DOCS_X11_REQUIRED: &str = "https://rustdesk.com/docs/en/manual/linux/#x11-required";
++// Documentation paths below the product documentation site
++// (`branding::DOCS_URL`, set at build time with VEESTADESK_DOCS_URL).
++pub const LINK_DOCS_HOME_PATH: &str = "";
++pub const LINK_DOCS_X11_REQUIRED_PATH: &str = "manual/linux/#x11-required";
+ 
+ lazy_static::lazy_static! {
+-    pub static ref HELPER_URL: HashMap<&'static str, &'static str> = HashMap::from([
+-        ("rustdesk docs home", LINK_DOCS_HOME),
+-        ("rustdesk docs x11-required", LINK_DOCS_X11_REQUIRED),
+-        ]);
++    /// Help links a peer may ask this client to show in a message box.
++    ///
++    /// The keys are wire identifiers shared with the upstream protocol (a
++    /// peer sends the key, never a URL) and therefore keep their original
++    /// spelling. The targets come from the product documentation site; when
++    /// none is configured the map is empty and no link is offered.
++    pub static ref HELPER_URL: HashMap<&'static str, &'static str> = {
++        let mut m: HashMap<&'static str, &'static str> = HashMap::new();
++        for (key, path) in [
++            ("rustdesk docs home", LINK_DOCS_HOME_PATH),
++            ("rustdesk docs x11-required", LINK_DOCS_X11_REQUIRED_PATH),
++        ] {
++            let url = crate::branding::docs_url(path);
++            if !url.is_empty() {
++                m.insert(key, Box::leak(url.into_boxed_str()));
++            }
++        }
++        m
++    };
+ }
+ 
+ const NUM_CHARS: &[char] = &['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+@@ -113,8 +130,13 @@ const CHARS: &[char] = &[
+     'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
+ ];
+ 
+-pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];
+-pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";
++/// Compiled-in ID/rendezvous servers. Veesta Desk ships with none: the list
++/// is empty unless the build set `VEESTADESK_ID_SERVER`, and the upstream
++/// project's public servers are never used as a fallback.
++pub const RENDEZVOUS_SERVERS: &[&str] = crate::branding::DEFAULT_ID_SERVERS;
++/// Public key of the compiled-in ID server (`VEESTADESK_SERVER_PUBLIC_KEY`),
++/// empty when no server is compiled in.
++pub const RS_PUB_KEY: &str = crate::branding::SERVER_PUBLIC_KEY;
+ 
+ pub const RENDEZVOUS_PORT: i32 = 21116;
+ pub const RELAY_PORT: i32 = 21117;
+@@ -1085,6 +1107,11 @@ impl Config {
+                 .next()
+                 .unwrap_or_default();
+         }
++        if rendezvous_server.is_empty() {
++            // No ID server is configured (neither by the user nor at build
++            // time). Report that as "" instead of a bare ":21116".
++            return rendezvous_server;
++        }
+         if !rendezvous_server.contains(':') {
+             rendezvous_server = format!("{rendezvous_server}:{RENDEZVOUS_PORT}");
+         }
+diff --git a/src/lib.rs b/src/lib.rs
+index 5039545..11c20fe 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,3 +1,4 @@
++pub mod branding;
+ pub mod compress;
+ pub mod protos;
+ pub use bytes;
+@@ -504,11 +505,16 @@ pub struct VersionCheckResponse {
+     pub url: String,
+ }
+ 
+-pub const VER_TYPE_RUSTDESK_CLIENT: &str = "rustdesk-client";
+-pub const VER_TYPE_RUSTDESK_SERVER: &str = "rustdesk-server";
++pub const VER_TYPE_VEESTADESK_CLIENT: &str = "veestadesk-client";
++pub const VER_TYPE_VEESTADESK_SERVER: &str = "veestadesk-server";
+ 
++/// Build the version-check request.
++///
++/// The returned URL is `branding::UPDATE_URL` (`VEESTADESK_UPDATE_URL` at
++/// build time). It is empty when no update service is configured; callers
++/// must then skip the check — nothing is ever sent to the upstream project.
+ pub fn version_check_request(typ: String) -> (VersionCheckRequest, String) {
+-    const URL: &str = "https://api.rustdesk.com/version/latest";
++    const URL: &str = branding::UPDATE_URL;
+ 
+     use sysinfo::System;
+     let system = System::new();
+-- 
+2.43.0
+
