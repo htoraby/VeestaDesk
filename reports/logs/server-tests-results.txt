@@ -1,0 +1,29 @@
+binaries: /home/user/VeestaDesk/artifacts/server/linux/bin
+PASS  cargo test (1 tests passed)
+PASS  veestadesk-hbbs --version
+PASS  veestadesk-hbbr --version
+PASS  veestadesk-utils version
+PASS  hbbs help names the product
+PASS  hbbr help names the product
+PASS  utils help names the product
+PASS  help keeps the upstream attribution
+PASS  veestadesk-hbbs help has no other upstream branding
+PASS  veestadesk-hbbr help has no other upstream branding
+PASS  genkeypair produced a key pair
+PASS  validatekeypair accepts the pair
+PASS  validatekeypair rejects a mismatched pair
+PASS  hbbs generated its key pair (id_ed25519, id_ed25519.pub)
+PASS  TCP port 21115 is listening
+PASS  TCP port 21116 is listening
+PASS  TCP port 21117 is listening
+PASS  TCP port 21118 is listening
+PASS  TCP port 21119 is listening
+PASS  UDP port 21116 is bound
+PASS  private key file mode is 600 under the service umask (0077)
+PASS  server key pair validates
+PASS  hbbs logs the public key it enforces
+PASS  hbbs accepted the relay server option
+PASS  doctor reaches the local server
+PASS  server logs carry no upstream branding
+PASS  both servers still running after the checks
+PASS  peer database created

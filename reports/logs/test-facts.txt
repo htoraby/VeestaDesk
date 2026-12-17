@@ -1,0 +1,44 @@
+# Test facts recorded during session 1 (2026-12-17). Every line is a result that was actually observed.
+
+## Client unit tests (scripts/test/run-client-tests.sh; same commands as upstream CI; Rust 1.75.0, Flutter 3.24.5)
+- cargo test -p hbb_common branding ................ 5 passed, 0 failed
+- cargo test --lib --features drm,drm-wake ......... 283 passed, 0 failed, 1 ignored
+- cargo test -p scrap --features drm ............... 20 passed
+- cargo test -p clipboard --features unix-file-copy-paste ... 21 passed
+- flutter test --no-pub --timeout 60s .............. 203 passed, 1 skipped
+First run of the library tests (before fixes): 279 passed, 3 failed. All three were test fixtures that still assumed
+the old product name (a SHA-256 digest and a length of a sample payload that had been renamed, and the translation
+spelling test). They were corrected and the suite re-run. The hbb_common branding self-test also failed once
+(a domain literal rewritten by the domain mapping) and was fixed.
+Tests that are compiled only on Windows or macOS (cfg-gated) were NOT run; their fixtures were updated by inspection.
+
+## Server
+- cargo test --release --locked (Rust 1.90.0): passes; the upstream server has almost no unit tests (1 test).
+- scripts/test/run-server-tests.sh: 28 checks passed, 0 failed, on both the glibc build and the static (musl) build
+  (version/help text, key pair tools, start-up, TCP 21115-21119 and UDP 21116 listening, key file mode 0600 under
+  umask 0077, doctor, no upstream branding in help or logs).
+- scripts/test/test-server-deploy.sh (release archive, real install on this machine, no systemd available):
+  40 checks passed, 0 failed (install layout and permissions, service user, units valid per systemd-analyze,
+  configure, run as the unprivileged user, status, logs, backup contents and mode, update with rollback copy,
+  uninstall and purge).
+
+## Client <-> server integration (scripts/test/integration-test.sh), final .deb + static server binaries
+23 checks passed, 0 failed. See reports/evidence/integration/results.txt, screenshots and logs there.
+Covered: host registration with the ID server using the server key; direct session (hole punched, secure_connection ok,
+the controller shows the host screen, remote pointer input reaches the host); relayed session through veestadesk-hbbr
+(relay pairs the peers, picture shown); wrong password rejected (no picture, host does not start capture);
+wrong server key rejected (client "Key mismatch", server "Authentication failed ... invalid key");
+no server configured (client idle, says so, sends nothing).
+Setup: both clients and the server on one machine, non-loopback address, two Xvfb displays, controller as a second user.
+Not covered: NAT traversal across real networks, UDP hole punching between different hosts, IPv6, file transfer,
+audio, clipboard, multi-monitor, Wayland capture, hardware codecs.
+
+## Screenshots (scripts/test/screenshot-client.sh): 10 checks passed; reports/screenshots/client-{main,settings,network,about}-{en,fa}.png
+
+## Package checks
+- veestadesk .deb installs with dpkg -i in this container; /usr/bin/veestadesk -> /usr/share/veestadesk/veestadesk; --version prints 1.5.5.
+- veestadesk .rpm and -suse.rpm build with rpmbuild; they were NOT installed or run (no RPM-based system here).
+- Flatpak, AppImage, pacman packages: not built.
+
+## Not built / not tested at all
+macOS, Android, iOS clients; the server's Windows GUI; Docker images. Windows client: see BUILD_REPORT (CI run).

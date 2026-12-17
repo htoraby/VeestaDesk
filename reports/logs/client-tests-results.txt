@@ -1,5 +1,5 @@
-FAIL  hbb_common-branding: 3 passed, 1 failed (see /tmp/veesta-client-hbb_common-branding.log)
-FAIL  lib: 279 passed, 3 failed (see /tmp/veesta-client-lib.log)
+PASS  hbb_common-branding: 5 tests passed
+PASS  lib: 283 tests passed
 PASS  scrap: 20 tests passed
 PASS  clipboard: 21 tests passed
-PASS  flutter test:  tests passed
+PASS  flutter test: +203 ~1: All tests passed
