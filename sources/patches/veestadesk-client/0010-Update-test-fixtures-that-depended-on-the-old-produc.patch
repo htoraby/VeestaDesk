@@ -1,0 +1,155 @@
+From 70f1bdfb76582453cf3ea5e57637f127eccb8772 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 23:07:12 +0000
+Subject: [PATCH 10/14] Update test fixtures that depended on the old product
+ name
+
+- The sample payload of the update-verification tests was renamed, so its
+  SHA-256 digest and length change with it (Linux, Windows and macOS
+  variants of the test).
+- The translation spelling test now checks that the product is spelled
+  "Veesta Desk", and a new test pins down that the upstream name appears
+  in translations only for the upstream commercial server and the
+  attribution notice.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/lang.rs                                  | 23 ++++++++++++++++++--
+ src/platform/macos/verified_dmg_tests.rs     |  6 ++---
+ src/platform/windows/installer_files.rs      |  2 +-
+ src/platform/windows/verified_update/file.rs |  6 ++---
+ src/update_hash.rs                           |  2 +-
+ src/updater/download/tests.rs                |  4 ++--
+ 6 files changed, 31 insertions(+), 12 deletions(-)
+
+diff --git a/src/lang.rs b/src/lang.rs
+index f94fc1ae1..29963c191 100644
+--- a/src/lang.rs
++++ b/src/lang.rs
+@@ -466,9 +466,9 @@ mod test {
+     fn test_translations_spell_the_app_name_as_veestadesk() {
+         use super::*;
+ 
+-        // translate() swaps the exact "VeestaDesk" for a custom client's name, so any other
++        // translate() swaps the exact "Veesta Desk" for a custom client's name, so any other
+         // spelling stays visible in custom clients.
+-        let re = hbb_common::regex::Regex::new(r"(?i)\brus?t?desk\b").unwrap();
++        let re = hbb_common::regex::Regex::new(r"(?i)\bveesta[ _-]?desk\b").unwrap();
+         for table in [&*da::T, &*el::T, &*es::T, &*nl::T, &*uk::T] {
+             for (key, value) in table.iter() {
+                 for found in re.find_iter(value) {
+@@ -478,6 +478,25 @@ mod test {
+         }
+     }
+ 
++    #[test]
++    fn test_upstream_name_only_names_the_upstream_products() {
++        use super::*;
++
++        // The upstream product name may appear in translations only where it
++        // names the upstream commercial server or credits the upstream project.
++        let re = hbb_common::regex::Regex::new(r"(?i)rust[ _-]?desk").unwrap();
++        for table in [&*en::T, &*fa::T, &*da::T, &*de::T, &*es::T, &*nl::T, &*uk::T] {
++            for (key, value) in table.iter() {
++                if re.is_match(value) {
++                    assert!(
++                        key.starts_with("upgrade_rustdesk_server_pro") || *key == "derivative-notice",
++                        "{key:?} => {value:?}"
++                    );
++                }
++            }
++        }
++    }
++
+     #[test]
+     fn test_id_input_tips_show_the_syntax_the_id_field_accepts() {
+         use super::*;
+diff --git a/src/platform/macos/verified_dmg_tests.rs b/src/platform/macos/verified_dmg_tests.rs
+index da3e75a19..3a72e1425 100644
+--- a/src/platform/macos/verified_dmg_tests.rs
++++ b/src/platform/macos/verified_dmg_tests.rs
+@@ -171,7 +171,7 @@ fn verified_dmg_rejects_sha256_mismatch() {
+     let result = copy_and_verify_dmg_file(
+         &file_path.to_string_lossy(),
+         "0000000000000000000000000000000000000000000000000000000000000000",
+-        Some(8),
++        Some(10),
+     );
+ 
+     std::fs::remove_file(file_path).unwrap();
+@@ -192,8 +192,8 @@ fn verified_dmg_rejects_symlink() {
+     std::os::unix::fs::symlink(&target_path, &link_path).unwrap();
+     let result = copy_and_verify_dmg_file(
+         &link_path.to_string_lossy(),
+-        "304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed",
+-        Some(8),
++        "47fd62a0c8ee20f7756ee6133f2b937e54cb97cfdcafc617cb08fbbe1448d868",
++        Some(10),
+     );
+ 
+     std::fs::remove_dir_all(test_dir).unwrap();
+diff --git a/src/platform/windows/installer_files.rs b/src/platform/windows/installer_files.rs
+index 41cdaef58..196e9d490 100644
+--- a/src/platform/windows/installer_files.rs
++++ b/src/platform/windows/installer_files.rs
+@@ -274,7 +274,7 @@ pub(super) mod tests {
+ 
+     #[test]
+     fn staged_files_protect_contents_and_remove_unverified_data() {
+-        const HASH: &str = "304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed";
++        const HASH: &str = "47fd62a0c8ee20f7756ee6133f2b937e54cb97cfdcafc617cb08fbbe1448d868";
+         let root = std::env::temp_dir().join(format!("veestadesk-staging-{}", uuid::Uuid::new_v4()));
+         fs::create_dir(&root).unwrap();
+         let path = root.join("input.tmp");
+diff --git a/src/platform/windows/verified_update/file.rs b/src/platform/windows/verified_update/file.rs
+index 3a574d1c1..05161e905 100644
+--- a/src/platform/windows/verified_update/file.rs
++++ b/src/platform/windows/verified_update/file.rs
+@@ -267,12 +267,12 @@ mod tests {
+         std::fs::write(&source_path, b"veestadesk").unwrap();
+         let verified_file = copy_and_verify_update_file_sha256(
+             source_path.to_str().unwrap(),
+-            "304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed",
++            "47fd62a0c8ee20f7756ee6133f2b937e54cb97cfdcafc617cb08fbbe1448d868",
+         )
+         .unwrap();
+ 
+-        assert!(verified_file.verify_size(8).is_ok());
+-        assert!(verified_file.verify_size(7).is_err());
++        assert!(verified_file.verify_size(10).is_ok());
++        assert!(verified_file.verify_size(9).is_err());
+ 
+         verified_file.cleanup();
+         std::fs::remove_file(source_path).unwrap();
+diff --git a/src/update_hash.rs b/src/update_hash.rs
+index ecced17c0..91b915fa7 100644
+--- a/src/update_hash.rs
++++ b/src/update_hash.rs
+@@ -71,7 +71,7 @@ mod tests {
+     use std::io::Cursor;
+ 
+     const VEESTADESK_SHA256: &str =
+-        "304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed";
++        "47fd62a0c8ee20f7756ee6133f2b937e54cb97cfdcafc617cb08fbbe1448d868";
+ 
+     #[test]
+     fn verifies_and_rejects_sha256() {
+diff --git a/src/updater/download/tests.rs b/src/updater/download/tests.rs
+index 01cd3f187..22111b593 100644
+--- a/src/updater/download/tests.rs
++++ b/src/updater/download/tests.rs
+@@ -17,8 +17,8 @@ fn copy_and_verify_update_artifact_hashes_open_file_handle() {
+         &mut file,
+         &display_path,
+         &mut data,
+-        8,
+-        "304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed",
++        10,
++        "47fd62a0c8ee20f7756ee6133f2b937e54cb97cfdcafc617cb08fbbe1448d868",
+     );
+     let position = result
+         .as_ref()
+-- 
+2.43.0
+

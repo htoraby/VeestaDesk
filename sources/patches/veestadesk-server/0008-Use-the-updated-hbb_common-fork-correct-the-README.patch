@@ -1,0 +1,59 @@
+From 3bf5928670ce37d8e6565c28f1b7b0d4922f320d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 23:07:22 +0000
+Subject: [PATCH 8/8] Use the updated hbb_common fork; correct the README
+
+- hbb_common: fixed branding self-test and documentation.
+- README: installing from a source checkout needs --bin-dir; the listed
+  environment variables are read from the real environment, not from the
+  .env file.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ README.md       | 14 ++++++++++----
+ libs/hbb_common |  2 +-
+ 2 files changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/README.md b/README.md
+index 32c979b..b925340 100644
+--- a/README.md
++++ b/README.md
+@@ -40,7 +40,10 @@ cargo +1.90.0 build --release --locked --target x86_64-unknown-linux-musl
+ ## Install (Linux, systemd)
+ 
+ ```bash
+-sudo deploy/linux/install.sh
++# from a release archive (bin/ next to deploy/):
++sudo deploy/install.sh
++# from a source checkout, after building:
++sudo deploy/linux/install.sh --bin-dir target/release
+ ```
+ 
+ installs the binaries to `/opt/veestadesk-server/bin`, creates the unprivileged
+@@ -79,9 +82,12 @@ Keep `id_ed25519` secret and back it up: clients trust the server by this key.
+ 
+ ## Options
+ 
+-`veestadesk-hbbs --help` and `veestadesk-hbbr --help` list all options. Besides
+-the command line, `veestadesk-hbbs` reads an optional `.env` file in its working
+-directory. Useful environment variables:
++`veestadesk-hbbs --help` and `veestadesk-hbbr --help` list all options.
++`veestadesk-hbbs` also reads an optional `.env` file in its working directory,
++but only for its command-line options (a key `relay-servers=...` there is the
++same as `-r ...`). The settings below are real environment variables; set them
++in the service environment, for example by adding them to
++`/etc/veestadesk-server/veestadesk-server.conf`:
+ 
+ | Variable | Program | Meaning |
+ | --- | --- | --- |
+diff --git a/libs/hbb_common b/libs/hbb_common
+index 6b6557d..11d4543 160000
+--- a/libs/hbb_common
++++ b/libs/hbb_common
+@@ -1 +1 @@
+-Subproject commit 6b6557d65e4cf4930184bbb271c0d9356f7b5072
++Subproject commit 11d4543a7c9a365253c916021b7f518bd461cb7c
+-- 
+2.43.0
+

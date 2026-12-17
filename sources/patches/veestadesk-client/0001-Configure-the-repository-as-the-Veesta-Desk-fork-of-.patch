@@ -1,0 +1,120 @@
+From d6bf84cc9b8d4e9df9079a247423bbe3ff97e285 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:41:39 +0000
+Subject: [PATCH 01/14] Configure the repository as the Veesta Desk fork of
+ RustDesk 1.5.5
+
+Veesta Desk is a modified version of RustDesk. Add the derivative-work
+notice (NOTICE.md) and point the hbb_common submodule at the Veesta Desk
+fork through a relative URL (../hbb_common), so the three repositories can
+live side by side on any Git host.
+
+Upstream: https://github.com/rustdesk/rustdesk tag 1.5.5
+(c8fcee54fa301850cbe22190e0c2dc38ba4f67bf).
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ .gitignore         |  2 +-
+ .gitmodules        |  2 +-
+ NOTICE.md          | 55 ++++++++++++++++++++++++++++++++++++++++++++++
+ flutter/.gitignore |  2 +-
+ 4 files changed, 58 insertions(+), 3 deletions(-)
+ create mode 100644 NOTICE.md
+
+diff --git a/.gitignore b/.gitignore
+index 93489adbe..ce1829609 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -22,7 +22,7 @@ sciter.dll
+ src/bridge_generated.rs
+ src/bridge_generated.io.rs
+ *deb
+-rustdesk
++veestadesk
+ *.cache
+ # appimage
+ appimage/AppDir
+diff --git a/.gitmodules b/.gitmodules
+index d80e69aa8..3e9bd3ef6 100644
+--- a/.gitmodules
++++ b/.gitmodules
+@@ -1,3 +1,3 @@
+ [submodule "libs/hbb_common"]
+ 	path = libs/hbb_common
+-	url = https://github.com/rustdesk/hbb_common
++	url = ../hbb_common
+diff --git a/NOTICE.md b/NOTICE.md
+new file mode 100644
+index 000000000..9dd2fb7e9
+--- /dev/null
++++ b/NOTICE.md
+@@ -0,0 +1,55 @@
++# Notice
++
++Veesta Desk is a modified version of **RustDesk**
++(<https://github.com/rustdesk/rustdesk>).
++
++    RustDesk
++    Copyright (c) Purslane Tech Pte. Ltd. and the RustDesk contributors
++    Licensed under the GNU Affero General Public License, version 3
++
++Veesta Desk is distributed under the same licence, the GNU Affero General
++Public License version 3 (AGPL-3.0). The full licence text is in the file
++[LICENCE](LICENCE).
++
++## Modifications
++
++This source tree is derived from the upstream release **1.5.5** (commit
++`c8fcee54fa301850cbe22190e0c2dc38ba4f67bf`, December 2026). The modifications
++made for Veesta Desk are recorded, commit by commit, in the Git history on top
++of that upstream commit. In summary:
++
++* the product name, executable, package, service and application identifiers
++  were changed from RustDesk to Veesta Desk;
++* the addresses and keys of the upstream project's public servers and update
++  service were removed; servers are configured by the deployment;
++* the upstream release-signing key is no longer trusted by the self-updater;
++* the artwork was replaced.
++
++The upstream copyright notices, the licence and the authorship metadata of
++the upstream authors have been kept.
++
++## No affiliation, no warranty
++
++Veesta Desk is not affiliated with, sponsored by or endorsed by Purslane Tech
++Pte. Ltd. or the RustDesk project. "RustDesk" is used in this repository only
++to identify the software Veesta Desk is derived from, as the licence requires.
++
++This program is distributed in the hope that it will be useful, but WITHOUT
++ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
++FOR A PARTICULAR PURPOSE. See the licence for details.
++
++## Source code
++
++Anyone who receives a Veesta Desk binary is entitled to the complete
++corresponding source code of that exact version, under the AGPL-3.0. A
++distributor sets the location of that source at build time
++(`VEESTADESK_SOURCE_URL`); it is shown in the application's About page.
++
++## Third-party components
++
++Veesta Desk includes third-party components under their own licences, among
++them the Rust crates listed in `Cargo.lock`, the Dart/Flutter packages listed
++in `flutter/pubspec.lock`, and the native libraries built through `vcpkg.json`
++(libvpx, libyuv, opus, aom, FFmpeg, libjpeg-turbo and others). Several of
++them are forks maintained by the upstream project under
++<https://github.com/rustdesk-org>; they are used unmodified.
+diff --git a/flutter/.gitignore b/flutter/.gitignore
+index ee7e42c6c..baecfaac9 100644
+--- a/flutter/.gitignore
++++ b/flutter/.gitignore
+@@ -53,4 +53,4 @@ lib/generated_bridge.freezed.dart
+ flutter_export_environment.sh
+ Flutter-Generated.xcconfig
+ key.jks
+-macos/rustdesk.xcodeproj/project.xcworkspace/
++macos/veestadesk.xcodeproj/project.xcworkspace/
+-- 
+2.43.0
+

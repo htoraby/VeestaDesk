@@ -1,0 +1,76 @@
+From 589dd84d4345face82a12b35f1a473d6d3636c3f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 23:07:13 +0000
+Subject: [PATCH 14/14] Use the updated hbb_common fork; polish the no-server
+ state
+
+- hbb_common: fixed branding self-test and documentation of the
+  update-related build settings.
+- The "no ID server configured" warning is logged once instead of every
+  retry interval.
+- Persian text of the new messages reads correctly right-to-left.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ flutter/lib/models/model.dart | 2 +-
+ libs/hbb_common               | 2 +-
+ src/lang/fa.rs                | 4 ++--
+ src/rendezvous_mediator.rs    | 6 +++++-
+ 4 files changed, 9 insertions(+), 5 deletions(-)
+
+diff --git a/flutter/lib/models/model.dart b/flutter/lib/models/model.dart
+index 4d3948bd2..42dae3431 100644
+--- a/flutter/lib/models/model.dart
++++ b/flutter/lib/models/model.dart
+@@ -3661,7 +3661,7 @@ class CursorModel with ChangeNotifier {
+   // delete leaks its handle until the process exits, and making the cursor again for a raster
+   // or a shape shown once more leaks another, so an LRU would leak more than keeping them.
+   //
+-  // Fixing the engine is not cheap. x64 runs our fork, veestadesk/engine, on Flutter 3.24; the
++  // Fixing the engine is not cheap. x64 runs the upstream fork, rustdesk/engine, on Flutter 3.24; the
+   // fix is one more patch to rebuild, publish, and carry across every Flutter upgrade. arm64
+   // runs the stock engine of a newer Flutter, which has the same code: fixing it means
+   // porting the fork to that version and building and publishing an arm64 engine as well, or
+diff --git a/libs/hbb_common b/libs/hbb_common
+index 4f1878103..58f6f640b 160000
+--- a/libs/hbb_common
++++ b/libs/hbb_common
+@@ -1 +1 @@
+-Subproject commit 4f18781030ffd2e6f64d6f7dcbbfb430f753a817
++Subproject commit 58f6f640ba885db4980818b730e1a7912fbd3d8f
+diff --git a/src/lang/fa.rs b/src/lang/fa.rs
+index 9dd23e5d3..77bcb63b8 100644
+--- a/src/lang/fa.rs
++++ b/src/lang/fa.rs
+@@ -834,8 +834,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("Enable Unicode input", "فعال‌سازی ورودی Unicode"),
+         ("unicode-input-tip", "متن Unicode ارسال‌شده توسط ابزارهایی مانند KeePassXC Auto-Type را دریافت می‌کند. به منبع ورودی 1 نیاز دارد."),
+         ("Remote terminal access requires an active desktop session", "دسترسی از راه دور به ترمینال به یک نشست فعال دسکتاپ نیاز دارد"),
+-        ("server-not-configured-tip", "سروری پیکربندی نشده است. سرور شناسه (ID) را در تنظیمات شبکه وارد کنید."),
+-        ("id-server-not-configured-error", "سرور شناسه (ID) پیکربندی نشده است. پیش از اتصال، آن را در تنظیمات > شبکه وارد کنید."),
++        ("server-not-configured-tip", "سروری پیکربندی نشده است. نشانی سرور شناسه را در تنظیمات شبکه وارد کنید."),
++        ("id-server-not-configured-error", "سرور شناسه پیکربندی نشده است. پیش از اتصال، نشانی آن را در بخش شبکهٔ تنظیمات وارد کنید."),
+         ("derivative-notice", "Veesta Desk نسخه‌ای تغییریافته از RustDesk است (حق نشر: Purslane Tech Pte. Ltd. و مشارکت‌کنندگان RustDesk) و تحت مجوز GNU Affero General Public License نسخه ۳ منتشر می‌شود."),
+         ("Source code", "کد منبع"),
+         ("Open-source licenses", "مجوزهای متن‌باز"),
+diff --git a/src/rendezvous_mediator.rs b/src/rendezvous_mediator.rs
+index 924119010..0f881af84 100644
+--- a/src/rendezvous_mediator.rs
++++ b/src/rendezvous_mediator.rs
+@@ -356,7 +356,11 @@ impl RendezvousMediator {
+                 if servers.is_empty() {
+                     // Veesta Desk has no public fallback service: stay idle
+                     // until the user (or the build) provides an ID server.
+-                    log::warn!("No ID server is configured; not registering. Set one in Settings > Network.");
++                    static WARNED: std::sync::atomic::AtomicBool =
++                        std::sync::atomic::AtomicBool::new(false);
++                    if !WARNED.swap(true, Ordering::SeqCst) {
++                        log::warn!("No ID server is configured; not registering. Set one in Settings > Network.");
++                    }
+                 }
+                 SHOULD_EXIT.store(false, Ordering::SeqCst);
+                 MANUAL_RESTARTED.store(false, Ordering::SeqCst);
+-- 
+2.43.0
+

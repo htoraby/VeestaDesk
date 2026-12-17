@@ -1,0 +1,1875 @@
+From c360b4f8341c0b1beddf7dee5e906b5cc6dd6de2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:41:40 +0000
+Subject: [PATCH 04/14] Rebrand the user interface (Flutter, legacy Sciter)
+
+- Window titles, About pages and messages use the display name
+  "Veesta Desk"; paths keep the identifier form.
+- Product links (website, privacy, download, documentation) come from the
+  branding module instead of literal upstream URLs.
+- The connection status says when no server is configured; the upstream
+  "set up your own server" promotion is removed.
+- Update prompts and options appear only when the build has an update
+  service.
+- About: the AGPL derivative notice and the upstream copyright are shown.
+- The in-app icon is the temporary Veesta Desk placeholder.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ flutter/assets/icon.svg                       |  13 ++-
+ flutter/lib/common.dart                       | 104 ++++++++++++------
+ flutter/lib/common/widgets/dialog.dart        |   2 +-
+ .../shortcut_constants.dart                   |   2 +-
+ flutter/lib/common/widgets/login.dart         |   6 +-
+ flutter/lib/common/widgets/toolbar.dart       |   2 +-
+ flutter/lib/consts.dart                       |   2 +-
+ .../lib/desktop/pages/connection_page.dart    |  54 ++-------
+ .../lib/desktop/pages/desktop_home_page.dart  |  51 ++++-----
+ .../desktop/pages/desktop_setting_page.dart   |  76 +++++++++----
+ .../desktop/pages/file_manager_tab_page.dart  |   2 +-
+ flutter/lib/desktop/pages/install_page.dart   |   6 +-
+ .../desktop/pages/port_forward_tab_page.dart  |   2 +-
+ .../lib/desktop/pages/remote_tab_page.dart    |   2 +-
+ .../lib/desktop/pages/terminal_tab_page.dart  |   2 +-
+ .../desktop/pages/view_camera_tab_page.dart   |   2 +-
+ .../lib/desktop/widgets/tabbar_widget.dart    |  10 +-
+ .../lib/desktop/widgets/update_progress.dart  |   6 +-
+ flutter/lib/main.dart                         |   6 +-
+ flutter/lib/mobile/pages/connection_page.dart |   5 +-
+ .../lib/mobile/pages/file_manager_page.dart   |   2 +-
+ flutter/lib/mobile/pages/home_page.dart       |   6 +-
+ flutter/lib/mobile/pages/server_page.dart     |   2 +-
+ flutter/lib/mobile/pages/settings_page.dart   |  37 +++++--
+ .../widgets/android_file_transfer_setup.dart  |   2 +-
+ flutter/lib/models/input_model.dart           |   4 +-
+ flutter/lib/models/model.dart                 |   6 +-
+ flutter/lib/models/native_model.dart          |  24 ++--
+ flutter/lib/models/platform_model.dart        |   2 +-
+ flutter/lib/models/relative_mouse_model.dart  |   2 +-
+ flutter/lib/models/shortcut_model.dart        |   4 +-
+ flutter/lib/models/terminal_model.dart        |   4 +-
+ .../lib/models/terminal_mouse_handler.dart    |   2 +-
+ .../terminal_web_clipboard_gesture.dart       |   2 +-
+ ...terminal.dart => veestadesk_terminal.dart} |  24 ++--
+ flutter/lib/models/web_model.dart             |   4 +-
+ flutter/lib/utils/multi_window_manager.dart   |  10 +-
+ flutter/lib/utils/platform_channel.dart       |   4 +-
+ flutter/lib/web/bridge.dart                   |  33 +++++-
+ flutter/lib/web/terminal_font.dart            |   4 +-
+ src/ui.rs                                     |  11 +-
+ src/ui/index.tis                              |  26 ++---
+ src/ui/install.tis                            |   2 +-
+ 43 files changed, 328 insertions(+), 244 deletions(-)
+ rename flutter/lib/models/{rustdesk_terminal.dart => veestadesk_terminal.dart} (80%)
+
+diff --git a/flutter/assets/icon.svg b/flutter/assets/icon.svg
+index 4d43f8bcd..d4773a97f 100644
+--- a/flutter/assets/icon.svg
++++ b/flutter/assets/icon.svg
+@@ -1 +1,12 @@
+-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" viewBox="66.993 897.484 26 26"><linearGradient id="a" x1=".148" x2=".845" y1=".851" y2=".154" gradientTransform="matrix(26.301 0 0 26.331 90.674 911.757)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0071ff"/><stop offset="1" stop-color="#00bfe1"/></linearGradient><defs><linearGradient xlink:href="#a" id="b" x1=".148" x2=".845" y1=".851" y2=".154" gradientTransform="matrix(26.00048 0 0 25.99935 66.993 897.485)" gradientUnits="userSpaceOnUse"/></defs><path fill="url(#b)" d="m89.318 903.552-2.135 2.122c-.376.337-.558.879-.347 1.337 1.422 2.976.882 6.524-1.452 8.856-2.335 2.331-5.887 2.87-8.866 1.449-.439-.197-.954-.03-1.292.312l-2.17 2.167a1.154 1.154 0 0 0 .208 1.81 13.005 13.005 0 0 0 15.91-1.912 12.97 12.97 0 0 0 1.956-15.887 1.154 1.154 0 0 0-1.812-.254zm-18.467-2.305a12.969 12.969 0 0 0-2.02 15.885 1.154 1.154 0 0 0 1.812.254l2.124-2.11c.385-.336.572-.884.359-1.348-1.423-2.976-.884-6.524 1.451-8.856 2.334-2.332 5.887-2.871 8.866-1.45.434.194.942.033 1.281-.3l2.182-2.18a1.152 1.152 0 0 0-.208-1.81 13.009 13.009 0 0 0-15.893 1.973z"/></svg>
+\ No newline at end of file
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
++  <title>Veesta Desk — TEMPORARY placeholder application icon (not official company artwork)</title>
++  <defs>
++    <linearGradient id="vd-bg" x1="0" y1="0" x2="1" y2="1">
++      <stop offset="0" stop-color="#14b8a6"/>
++      <stop offset="1" stop-color="#0f766e"/>
++    </linearGradient>
++  </defs>
++  <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224" fill="url(#vd-bg)"/>
++  <path fill="#ffffff" d="M120 300h105l97 310 97-310h105L375 724H269z"/>
++  <path fill="#ffffff" fill-rule="evenodd" d="M560 300h132a212 212 0 0 1 0 424H560zM656 396v232h36a116 116 0 0 0 0-232z"/>
++</svg>
+diff --git a/flutter/lib/common.dart b/flutter/lib/common.dart
+index ec7ab980f..fa32ec8cb 100644
+--- a/flutter/lib/common.dart
++++ b/flutter/lib/common.dart
+@@ -742,12 +742,12 @@ Future<void> windowOnTop(int? id) async {
+     }
+     await windowManager.show();
+     await windowManager.focus();
+-    await rustDeskWinManager.registerActiveWindow(kWindowMainId);
++    await veestaDeskWinManager.registerActiveWindow(kWindowMainId);
+   } else {
+     WindowController.fromWindowId(id)
+       ..focus()
+       ..show();
+-    rustDeskWinManager.call(WindowType.Main, kWindowEventShow, {"id": id});
++    veestaDeskWinManager.call(WindowType.Main, kWindowEventShow, {"id": id});
+   }
+ }
+ 
+@@ -2026,7 +2026,7 @@ Future<Offset?> _adjustRestoreMainWindowOffset(
+ Future<bool> restoreWindowPosition(WindowType type,
+     {int? windowId, String? peerId, int? display}) async {
+   if (bind
+-      .mainGetEnv(key: "DISABLE_RUSTDESK_RESTORE_WINDOW_POSITION")
++      .mainGetEnv(key: "DISABLE_VEESTADESK_RESTORE_WINDOW_POSITION")
+       .isNotEmpty) {
+     return false;
+   }
+@@ -2257,7 +2257,7 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
+   List<String>? args;
+   if (cmdArgs != null && cmdArgs.isNotEmpty) {
+     args = cmdArgs;
+-    // rustdesk <uri link>
++    // veestadesk <uri link>
+     if (args[0].startsWith(bind.mainUriPrefixSync())) {
+       final uri = Uri.tryParse(args[0]);
+       if (uri != null) {
+@@ -2351,7 +2351,7 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
+     switch (type) {
+       case UriLinkType.remoteDesktop:
+         Future.delayed(Duration.zero, () {
+-          rustDeskWinManager.newRemoteDesktop(id!,
++          veestaDeskWinManager.newRemoteDesktop(id!,
+               loginMethod: loginMethod,
+               password: password,
+               switchUuid: switchUuid,
+@@ -2360,35 +2360,35 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
+         break;
+       case UriLinkType.fileTransfer:
+         Future.delayed(Duration.zero, () {
+-          rustDeskWinManager.newFileTransfer(id!,
++          veestaDeskWinManager.newFileTransfer(id!,
+               loginMethod: loginMethod,
+               password: password, forceRelay: forceRelay);
+         });
+         break;
+       case UriLinkType.viewCamera:
+         Future.delayed(Duration.zero, () {
+-          rustDeskWinManager.newViewCamera(id!,
++          veestaDeskWinManager.newViewCamera(id!,
+               loginMethod: loginMethod,
+               password: password, forceRelay: forceRelay);
+         });
+         break;
+       case UriLinkType.portForward:
+         Future.delayed(Duration.zero, () {
+-          rustDeskWinManager.newPortForward(id!, false,
++          veestaDeskWinManager.newPortForward(id!, false,
+               loginMethod: loginMethod,
+               password: password, forceRelay: forceRelay);
+         });
+         break;
+       case UriLinkType.rdp:
+         Future.delayed(Duration.zero, () {
+-          rustDeskWinManager.newPortForward(id!, true,
++          veestaDeskWinManager.newPortForward(id!, true,
+               loginMethod: loginMethod,
+               password: password, forceRelay: forceRelay);
+         });
+         break;
+       case UriLinkType.terminal:
+         Future.delayed(Duration.zero, () {
+-          rustDeskWinManager.newTerminal(id!,
++          veestaDeskWinManager.newTerminal(id!,
+               loginMethod: loginMethod,
+               password: password, forceRelay: forceRelay);
+         });
+@@ -2428,7 +2428,7 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
+               'Y';
+       if (!allowDeepLinkServerSettings) {
+         debugPrint(
+-            "Ignore rustdesk://config because $kOptionAllowDeepLinkServerSettings is not enabled.");
++            "Ignore veestadesk://config because $kOptionAllowDeepLinkServerSettings is not enabled.");
+         // Keep the user-facing error generic; detailed rejection reason is in debug logs.
+         // Delay toast to avoid missing overlay during cold-start deeplink handling.
+         Timer(Duration(seconds: 1), () {
+@@ -2449,7 +2449,7 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
+           bind.mainGetBuildinOption(key: kOptionAllowDeepLinkPassword) == 'Y';
+       if (!allowDeepLinkPassword) {
+         debugPrint(
+-            "Ignore rustdesk://password because $kOptionAllowDeepLinkPassword is not enabled.");
++            "Ignore veestadesk://password because $kOptionAllowDeepLinkPassword is not enabled.");
+         // Keep the user-facing error generic; detailed rejection reason is in debug logs.
+         // Delay toast to avoid missing overlay during cold-start deeplink handling.
+         Timer(Duration(seconds: 1), () {
+@@ -2474,9 +2474,9 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
+   } else if (uri.authority.length > 2 &&
+       (uri.path.length <= 1 ||
+           (uri.path == '/r' || uri.path.startsWith('/r@')))) {
+-    // rustdesk://<connect-id>
+-    // rustdesk://<connect-id>/r
+-    // rustdesk://<connect-id>/r@<server>
++    // veestadesk://<connect-id>
++    // veestadesk://<connect-id>/r
++    // veestadesk://<connect-id>/r@<server>
+     command = '--connect';
+     id = uri.authority;
+     if (uri.path.length > 1) {
+@@ -2558,35 +2558,35 @@ connectMainDesktop(String id,
+     bool? isSharedPassword,
+     String loginMethod = ''}) async {
+   if (isFileTransfer) {
+-    await rustDeskWinManager.newFileTransfer(id,
++    await veestaDeskWinManager.newFileTransfer(id,
+         loginMethod: loginMethod,
+         password: password,
+         isSharedPassword: isSharedPassword,
+         connToken: connToken,
+         forceRelay: forceRelay);
+   } else if (isViewCamera) {
+-    await rustDeskWinManager.newViewCamera(id,
++    await veestaDeskWinManager.newViewCamera(id,
+         loginMethod: loginMethod,
+         password: password,
+         isSharedPassword: isSharedPassword,
+         connToken: connToken,
+         forceRelay: forceRelay);
+   } else if (isTcpTunneling || isRDP) {
+-    await rustDeskWinManager.newPortForward(id, isRDP,
++    await veestaDeskWinManager.newPortForward(id, isRDP,
+         loginMethod: loginMethod,
+         password: password,
+         isSharedPassword: isSharedPassword,
+         connToken: connToken,
+         forceRelay: forceRelay);
+   } else if (isTerminal) {
+-    await rustDeskWinManager.newTerminal(id,
++    await veestaDeskWinManager.newTerminal(id,
+         loginMethod: loginMethod,
+         password: password,
+         isSharedPassword: isSharedPassword,
+         connToken: connToken,
+         forceRelay: forceRelay);
+   } else {
+-    await rustDeskWinManager.newRemoteDesktop(id,
++    await veestaDeskWinManager.newRemoteDesktop(id,
+         loginMethod: loginMethod,
+         password: password,
+         isSharedPassword: isSharedPassword,
+@@ -2645,7 +2645,7 @@ connect(BuildContext context, String id,
+         forceRelay: forceRelay,
+       );
+     } else {
+-      await rustDeskWinManager.call(WindowType.Main, kWindowConnect, {
++      await veestaDeskWinManager.call(WindowType.Main, kWindowConnect, {
+         'id': id,
+         'isFileTransfer': isFileTransfer,
+         'isViewCamera': isViewCamera,
+@@ -2868,22 +2868,22 @@ bool isRunningInPortableMode() {
+ /// Window status callback
+ Future<void> onActiveWindowChanged() async {
+   print(
+-      "[MultiWindowHandler] active window changed: ${rustDeskWinManager.getActiveWindows()}");
+-  if (rustDeskWinManager.getActiveWindows().isEmpty) {
++      "[MultiWindowHandler] active window changed: ${veestaDeskWinManager.getActiveWindows()}");
++  if (veestaDeskWinManager.getActiveWindows().isEmpty) {
+     // close all sub windows
+     try {
+       if (isLinux) {
+         await Future.wait([
+           saveWindowPosition(WindowType.Main),
+-          rustDeskWinManager.closeAllSubWindows()
++          veestaDeskWinManager.closeAllSubWindows()
+         ]);
+       } else {
+-        await rustDeskWinManager.closeAllSubWindows();
++        await veestaDeskWinManager.closeAllSubWindows();
+       }
+     } catch (err) {
+       debugPrintStack(label: "$err");
+     } finally {
+-      debugPrint("Start closing RustDesk...");
++      debugPrint("Start closing Veesta Desk...");
+       await windowManager.setPreventClose(false);
+       await windowManager.close();
+       if (isMacOS) {
+@@ -2899,9 +2899,9 @@ Future<void> onActiveWindowChanged() async {
+         //
+         //```
+         // embedder.cc (2725): 'FlutterPlatformMessageCreateResponseHandle' returned 'kInvalidArguments'. Engine handle was invalid.
+-        // 2024-11-11 11:41:11.546 RustDesk[90272:2567686] Failed to create a FlutterPlatformMessageResponseHandle (2)
++        // 2024-11-11 11:41:11.546 Veesta Desk[90272:2567686] Failed to create a FlutterPlatformMessageResponseHandle (2)
+         // embedder.cc (2672): 'FlutterEngineSendPlatformMessage' returned 'kInvalidArguments'. Invalid engine handle.
+-        // 2024-11-11 11:41:11.565 RustDesk[90272:2567686] Failed to send message to Flutter engine on channel 'flutter/lifecycle' (2).
++        // 2024-11-11 11:41:11.565 Veesta Desk[90272:2567686] Failed to send message to Flutter engine on channel 'flutter/lifecycle' (2).
+         // ```
+         periodic_immediate(
+             Duration(milliseconds: 30), RdPlatformChannel.instance.terminate);
+@@ -2972,7 +2972,7 @@ class ServerConfig {
+     this.key = key?.trim() ?? '';
+   }
+ 
+-  /// decode from shared string (from user shared or rustdesk-server generated)
++  /// decode from shared string (from user shared or veestadesk-server generated)
+   /// also see [encode]
+   /// throw when decoding failure
+   ServerConfig.decode(String msg) {
+@@ -3061,7 +3061,7 @@ int versionCmp(String v1, String v2) {
+ }
+ 
+ String getWindowName({WindowType? overrideType}) {
+-  final name = bind.mainGetAppNameSync();
++  final name = appDisplayName;
+   switch (overrideType ?? kWindowType) {
+     case WindowType.Main:
+       return name;
+@@ -3100,7 +3100,7 @@ Future<void> updateSystemWindowTheme() async {
+ ///
+ /// Note: not found a general solution for rust based AVFoundation bingding.
+ /// [AVFoundation] crate has compile error.
+-const kMacOSPermChannel = MethodChannel("org.rustdesk.rustdesk/host");
++const kMacOSPermChannel = MethodChannel("com.veesta.veestadesk/host");
+ 
+ enum PermissionAuthorizeType {
+   undetermined,
+@@ -3378,7 +3378,7 @@ Future<List<Rect>> getScreenListWayland() async {
+       screenRectList.add(rect);
+     }
+   } else {
+-    final screenList = await rustDeskWinManager.call(
++    final screenList = await veestaDeskWinManager.call(
+         WindowType.Main, kWindowGetScreenList, '');
+     try {
+       for (var screen in jsonDecode(screenList.result) as List<dynamic>) {
+@@ -3778,7 +3778,7 @@ Widget loadPowered(BuildContext context) {
+     cursor: SystemMouseCursors.click,
+     child: GestureDetector(
+       onTap: () {
+-        launchUrl(Uri.parse('https://rustdesk.com'));
++        launchProductUrl('website');
+       },
+       child: Opacity(
+           opacity: 0.5,
+@@ -4042,7 +4042,7 @@ get defaultOptionAccessMode => isCustomClient ? 'custom' : '';
+ get defaultOptionApproveMode => isCustomClient ? 'password-click' : '';
+ 
+ bool whitelistNotEmpty() {
+-  // https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#whitelist
++  // https://veesta.com/docs/en/self-host/client-configuration/advanced-settings/#whitelist
+   final v = bind.mainGetOptionSync(key: kOptionWhitelist);
+   return v != '' && v != ',';
+ }
+@@ -4116,7 +4116,8 @@ void earlyAssert() {
+ 
+ void checkUpdate() {
+   if (!isWeb) {
+-    if (!bind.isCustomClient()) {
++    // Only when this build has an update service (VEESTADESK_UPDATE_URL).
++    if (bind.mainIsUpdateCheckAvailable()) {
+       platformFFI.registerEventHandler(
+           kCheckSoftwareUpdateFinish, kCheckSoftwareUpdateFinish,
+           (Map<String, dynamic> evt) async {
+@@ -4234,6 +4235,9 @@ List<String> getPrinterNames() {
+ }
+ 
+ String _appName = '';
++
++/// Identifier form of the product name ("VeestaDesk"): install paths, printer
++/// and directory names. For text shown to people use [appDisplayName].
+ String get appName {
+   if (_appName.isEmpty) {
+     _appName = bind.mainGetAppNameSync();
+@@ -4241,6 +4245,36 @@ String get appName {
+   return _appName;
+ }
+ 
++String _appDisplayName = '';
++
++/// Human-readable product name ("Veesta Desk") for titles and messages.
++String get appDisplayName {
++  if (_appDisplayName.isEmpty) {
++    _appDisplayName = bind.mainGetAppDisplayNameSync();
++  }
++  return _appDisplayName;
++}
++
++/// Product web page of this build: 'website', 'docs', 'privacy', 'download',
++/// 'support', 'source' or 'upstream'. Empty when it is not configured.
++/// The values are defined once, in libs/hbb_common/src/branding.rs.
++String productUrl(String name) => bind.mainGetProductUrl(name: name);
++
++/// A page below the product documentation site, or '' without a docs site.
++String docsUrl(String path) {
++  final base = productUrl('docs');
++  if (base.isEmpty) return '';
++  return '${base.replaceAll(RegExp(r'/+$'), '')}/${path.replaceAll(RegExp(r'^/+'), '')}';
++}
++
++/// Opens a product web page; does nothing when that page is not configured.
++Future<void> launchProductUrl(String name) async {
++  final url = productUrl(name);
++  if (url.isNotEmpty) {
++    await launchUrl(Uri.parse(url));
++  }
++}
++
+ String getConnectionText(bool secure, bool direct, String streamType) {
+   String connectionText;
+   if (secure && direct) {
+diff --git a/flutter/lib/common/widgets/dialog.dart b/flutter/lib/common/widgets/dialog.dart
+index 23f527f0f..986559c3c 100644
+--- a/flutter/lib/common/widgets/dialog.dart
++++ b/flutter/lib/common/widgets/dialog.dart
+@@ -1098,7 +1098,7 @@ _connectDialog(
+       }
+       return Column(
+         children: [
+-          descWidget(translate('verify_rustdesk_password_tip')),
++          descWidget(translate('verify_veestadesk_password_tip')),
+           PasswordWidget(
+             controller: passwordController,
+             autoFocus: osUsernameController == null,
+diff --git a/flutter/lib/common/widgets/keyboard_shortcuts/shortcut_constants.dart b/flutter/lib/common/widgets/keyboard_shortcuts/shortcut_constants.dart
+index aa162c5d1..971103867 100644
+--- a/flutter/lib/common/widgets/keyboard_shortcuts/shortcut_constants.dart
++++ b/flutter/lib/common/widgets/keyboard_shortcuts/shortcut_constants.dart
+@@ -56,7 +56,7 @@ const kShortcutActionCodecAv1 = 'codec_av1';
+ const kShortcutActionCodecH264 = 'codec_h264';
+ const kShortcutActionCodecH265 = 'codec_h265';
+ // Plug out every virtual display in one shot — toolbar exposes this in
+-// both IDD modes (RustDesk and Amyuni). Per-index virtual-display toggles
++// both IDD modes (Veesta Desk and Amyuni). Per-index virtual-display toggles
+ // (RustDesk IDD's 4 checkboxes) and the +/- count buttons (Amyuni-only)
+ // are NOT exposed as shortcuts: per-index is too granular, and +/- has
+ // no toolbar counterpart on RustDesk IDD peers.
+diff --git a/flutter/lib/common/widgets/login.dart b/flutter/lib/common/widgets/login.dart
+index 34e82704f..2c8d6266c 100644
+--- a/flutter/lib/common/widgets/login.dart
++++ b/flutter/lib/common/widgets/login.dart
+@@ -121,7 +121,7 @@ class ButtonOP extends StatelessWidget {
+               backgroundColor: primaryColor,
+             ).copyWith(elevation: ButtonStyleButton.allOrNull(0.0)),
+             onPressed:
+-                curOP.value == 'rustdesk' || !canStartAuth() ? null : onTap,
++                curOP.value == 'veestadesk' || !canStartAuth() ? null : onTap,
+             child: Row(
+               children: [
+                 SizedBox(
+@@ -236,7 +236,7 @@ class _OidcAuthController {
+       return;
+     }
+     final hasActiveOidcAuth =
+-        curOP.value.isNotEmpty && curOP.value != 'rustdesk';
++        curOP.value.isNotEmpty && curOP.value != 'veestadesk';
+     _closed = true;
+     _authAttempt++;
+     curOP.value = '';
+@@ -842,7 +842,7 @@ Future<bool?> _openLoginDialog() async {
+         setState(() => passwordMsg = translate('Password missed'));
+         return;
+       }
+-      curOP.value = 'rustdesk';
++      curOP.value = 'veestadesk';
+       setState(() => isInProgress = true);
+       try {
+         final resp = await gFFI.userModel.login(LoginRequest(
+diff --git a/flutter/lib/common/widgets/toolbar.dart b/flutter/lib/common/widgets/toolbar.dart
+index 179d9ee67..26d6169b0 100644
+--- a/flutter/lib/common/widgets/toolbar.dart
++++ b/flutter/lib/common/widgets/toolbar.dart
+@@ -639,7 +639,7 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
+               // Web: login is required before connection, so no need to refresh
+               // Mobile: same isolate, no need to send message
+               if (isDesktop) {
+-                rustDeskWinManager.call(
++                veestaDeskWinManager.call(
+                     WindowType.Main, kWindowRefreshCurrentUser, "");
+               }
+             }
+diff --git a/flutter/lib/consts.dart b/flutter/lib/consts.dart
+index 3064a91a6..48f4f89a4 100644
+--- a/flutter/lib/consts.dart
++++ b/flutter/lib/consts.dart
+@@ -288,7 +288,7 @@ const String kKeyReverseMouseWheel = "reverse_mouse_wheel";
+ const String kMsgboxTextWaitingForImage = 'Connected, waiting for image...';
+ 
+ // the executable name of the portable version
+-const String kEnvPortableExecutable = "RUSTDESK_APPNAME";
++const String kEnvPortableExecutable = "VEESTADESK_APPNAME";
+ 
+ const Color kColorWarn = Color.fromARGB(255, 245, 133, 59);
+ const Color kColorCanvas = Colors.black;
+diff --git a/flutter/lib/desktop/pages/connection_page.dart b/flutter/lib/desktop/pages/connection_page.dart
+index d5facfa15..a5a4add25 100644
+--- a/flutter/lib/desktop/pages/connection_page.dart
++++ b/flutter/lib/desktop/pages/connection_page.dart
+@@ -34,21 +34,12 @@ class OnlineStatusWidget extends StatefulWidget {
+ /// State for the connection page.
+ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
+   final _svcStopped = Get.find<RxBool>(tag: 'stop-service');
+-  final _svcIsUsingPublicServer = true.obs;
++  final _svcServerConfigured = true.obs;
+   Timer? _updateTimer;
+ 
+   double get em => 14.0;
+   double? get height => bind.isIncomingOnly() ? null : em * 3;
+ 
+-  void onUsePublicServerGuide() {
+-    const url = "https://rustdesk.com/pricing";
+-    canLaunchUrlString(url).then((can) {
+-      if (can) {
+-        launchUrlString(url);
+-      }
+-    });
+-  }
+-
+   @override
+   void initState() {
+     super.initState();
+@@ -78,37 +69,6 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
+               .marginOnly(left: em),
+         );
+ 
+-    setupServerWidget() => Flexible(
+-          child: Offstage(
+-            offstage: !(!_svcStopped.value &&
+-                stateGlobal.svcStatus.value == SvcStatus.ready &&
+-                _svcIsUsingPublicServer.value),
+-            child: Row(
+-              crossAxisAlignment: CrossAxisAlignment.center,
+-              children: [
+-                Text(', ', style: TextStyle(fontSize: em)),
+-                Flexible(
+-                  child: InkWell(
+-                    onTap: onUsePublicServerGuide,
+-                    child: Row(
+-                      children: [
+-                        Flexible(
+-                          child: Text(
+-                            translate('setup_server_tip'),
+-                            style: TextStyle(
+-                                decoration: TextDecoration.underline,
+-                                fontSize: em),
+-                          ),
+-                        ),
+-                      ],
+-                    ),
+-                  ),
+-                )
+-              ],
+-            ),
+-          ),
+-        );
+-
+     basicWidget() => Row(
+           crossAxisAlignment: CrossAxisAlignment.center,
+           children: [
+@@ -131,9 +91,6 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
+             ),
+             // stop
+             if (!isIncomingOnly) startServiceWidget(),
+-            // ready && public
+-            // No need to show the guide if is custom client.
+-            if (!isIncomingOnly) setupServerWidget(),
+           ],
+         );
+ 
+@@ -158,7 +115,12 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
+     return Text(
+       _svcStopped.value
+           ? translate("Service is not running")
+-          : stateGlobal.svcStatus.value == SvcStatus.connecting
++          // There is no public fallback service: without an ID server the
++          // client cannot register, so say that instead of "connecting".
++          : !_svcServerConfigured.value &&
++                  stateGlobal.svcStatus.value != SvcStatus.ready
++              ? translate("server-not-configured-tip")
++              : stateGlobal.svcStatus.value == SvcStatus.connecting
+               ? translate("connecting_status")
+               : stateGlobal.svcStatus.value == SvcStatus.notReady
+                   ? translate("not_ready_status")
+@@ -180,7 +142,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
+     } else {
+       stateGlobal.svcStatus.value = SvcStatus.notReady;
+     }
+-    _svcIsUsingPublicServer.value = await bind.mainIsUsingPublicServer();
++    _svcServerConfigured.value = bind.mainIsIdServerConfigured();
+     try {
+       stateGlobal.videoConnCount.value = status['video_conn_count'] as int;
+     } catch (_) {}
+diff --git a/flutter/lib/desktop/pages/desktop_home_page.dart b/flutter/lib/desktop/pages/desktop_home_page.dart
+index 71e3edecc..1eaf4f704 100644
+--- a/flutter/lib/desktop/pages/desktop_home_page.dart
++++ b/flutter/lib/desktop/pages/desktop_home_page.dart
+@@ -435,19 +435,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+         !mainGetBoolOptionSync(kOptionStopService) &&
+         !bind.mainIsInstalledDaemon(prompt: false)) {
+       return buildInstallCard("", "install_daemon_tip", "Install", () async {
+-        await rustDeskWinManager.closeAllSubWindows();
++        await veestaDeskWinManager.closeAllSubWindows();
+         await start_service(true);
+       });
+     }
+-    if (!bind.isCustomClient() &&
++    if (bind.mainIsUpdateCheckAvailable() &&
+         updateUrl.isNotEmpty &&
+-        !isCardClosed &&
+-        bind.mainUriPrefixSync().contains('rustdesk')) {
++        !isCardClosed) {
+       final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
+       String btnText = isToUpdate ? 'Update' : 'Download';
+       GestureTapCallback onPressed = () async {
+-        final Uri url = Uri.parse('https://rustdesk.com/download');
+-        await launchUrl(url);
++        await launchProductUrl('download');
+       };
+       if (isToUpdate) {
+         onPressed = () {
+@@ -456,14 +454,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+       }
+       return buildInstallCard(
+           "Status",
+-          "${translate("new-version-of-{${bind.mainGetAppNameSync()}}-tip")} (${bind.mainGetNewVersion()}).",
++          "${translate("new-version-of-{$appDisplayName}-tip")} (${bind.mainGetNewVersion()}).",
+           btnText,
+           onPressed,
+           closeButton: true,
+           help: isToUpdate ? 'Changelog' : null,
+-          link: isToUpdate
+-              ? 'https://github.com/rustdesk/rustdesk/releases/tag/${bind.mainGetNewVersion()}'
+-              : null);
++          // The update service returns the release page of the new version.
++          link: isToUpdate ? updateUrl : null);
+     }
+     if (systemError.isNotEmpty) {
+       return buildInstallCard("", systemError, "", () {});
+@@ -474,14 +471,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+         return buildInstallCard(
+             "", bind.isOutgoingOnly() ? "" : "install_tip", "Install",
+             () async {
+-          await rustDeskWinManager.closeAllSubWindows();
++          await veestaDeskWinManager.closeAllSubWindows();
+           bind.mainGotoInstall();
+         });
+       } else if (bind.mainIsInstalledLowerVersion()) {
+         return buildInstallCard(
+             "Status", "Your installation is lower version.", "Click to upgrade",
+             () async {
+-          await rustDeskWinManager.closeAllSubWindows();
++          await veestaDeskWinManager.closeAllSubWindows();
+           bind.mainUpdateMe();
+         });
+       }
+@@ -548,23 +545,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+             setState(() {});
+           },
+               marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
+-              help: 'Help',
++              help: docsUrl('').isEmpty ? null : 'Help',
+               link: currentIsWayland
+-                  ? 'https://rustdesk.com/docs/en/client/linux/#x11-required'
+-                  : 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
++                  ? docsUrl('client/linux/#x11-required')
++                  : docsUrl('client/linux/#login-screen')));
+         }
+       } else if (bind.mainCurrentIsWayland()) {
+         LinuxCards.add(buildInstallCard(
+             "Warning", "wayland_experiment_tip", "", () async {},
+             marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
+-            help: 'Help',
+-            link: 'https://rustdesk.com/docs/en/client/linux/#x11-required'));
++            help: docsUrl('').isEmpty ? null : 'Help',
++            link: docsUrl('client/linux/#x11-required')));
+       } else if (bind.mainIsLoginWayland()) {
+         LinuxCards.add(buildInstallCard("Warning",
+             "Login screen using Wayland is not supported", "", () async {},
+             marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
+-            help: 'Help',
+-            link: 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
++            help: docsUrl('').isEmpty ? null : 'Help',
++            link: docsUrl('client/linux/#login-screen')));
+       }
+       if (LinuxCards.isNotEmpty) {
+         return Column(
+@@ -745,7 +742,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+           watchIsInputMonitoring = false;
+           // Do not notify for now.
+           // Monitoring may not take effect until the process is restarted.
+-          // rustDeskWinManager.call(
++          // veestaDeskWinManager.call(
+           //     WindowType.RemoteDesktop, kWindowDisableGrabKeyboard, '');
+           setState(() {});
+         }
+@@ -766,7 +763,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+       }
+     });
+     Get.put<RxBool>(svcStopped, tag: 'stop-service');
+-    rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
++    veestaDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
+ 
+     screenToMap(window_size.Screen screen) => {
+           'frame': {
+@@ -792,7 +789,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+       return false;
+     }
+ 
+-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
++    veestaDeskWinManager.setMethodHandler((call, fromWindowId) async {
+       if (!isChattyMethod(call.method)) {
+         debugPrint(
+           "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
+@@ -807,9 +804,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+       } else if (call.method == kWindowActionRebuild) {
+         reloadCurrentWindow();
+       } else if (call.method == kWindowEventShow) {
+-        await rustDeskWinManager.registerActiveWindow(call.arguments["id"]);
++        await veestaDeskWinManager.registerActiveWindow(call.arguments["id"]);
+       } else if (call.method == kWindowEventHide) {
+-        await rustDeskWinManager.unregisterActiveWindow(call.arguments['id']);
++        await veestaDeskWinManager.unregisterActiveWindow(call.arguments['id']);
+       } else if (call.method == kWindowConnect) {
+         await connectMainDesktop(
+           call.arguments['id'],
+@@ -842,7 +839,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+           debugPrint("Failed to parse window type '${call.arguments}': $e");
+         }
+         if (windowId != null && windowType != null) {
+-          await rustDeskWinManager.moveTabToNewWindow(
++          await veestaDeskWinManager.moveTabToNewWindow(
+               windowId, args[1], args[2], windowType);
+         }
+       } else if (call.method == kWindowEventOpenMonitorSession) {
+@@ -853,13 +850,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+         final displayCount = args['display_count'] as int;
+         final windowType = args['window_type'] as int;
+         final screenRect = parseParamScreenRect(args);
+-        await rustDeskWinManager.openMonitorSession(
++        await veestaDeskWinManager.openMonitorSession(
+             windowId, peerId, display, displayCount, screenRect, windowType);
+       } else if (call.method == kWindowEventRemoteWindowCoords) {
+         final windowId = int.tryParse(call.arguments);
+         if (windowId != null) {
+           return jsonEncode(
+-              await rustDeskWinManager.getOtherRemoteWindowCoords(windowId));
++              await veestaDeskWinManager.getOtherRemoteWindowCoords(windowId));
+         }
+       }
+     });
+diff --git a/flutter/lib/desktop/pages/desktop_setting_page.dart b/flutter/lib/desktop/pages/desktop_setting_page.dart
+index 77d445fc1..5780aaa6c 100644
+--- a/flutter/lib/desktop/pages/desktop_setting_page.dart
++++ b/flutter/lib/desktop/pages/desktop_setting_page.dart
+@@ -524,8 +524,15 @@ class _GeneralState extends State<_General> {
+   Widget other() {
+     final incomingOnly = bind.isIncomingOnly();
+     final outgoingOnly = bind.isOutgoingOnly();
+-    final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
+-    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
++    // Software update options exist only when this build has an update
++    // service (VEESTADESK_UPDATE_URL + VEESTADESK_UPDATE_GITHUB_REPO).
++    final updateAvailable = !isWeb && bind.mainIsUpdateCheckAvailable();
++    final showAutoUpdate = updateAvailable &&
++        ((isWindows && bind.mainIsInstalled()) ||
++            (isMacOS &&
++                bind.mainIsInstalled() &&
++                bind.mainIsInstalledDaemon(prompt: false) &&
++                !bind.isCustomClient()));
+     final children = <Widget>[
+       if (!isWeb && isWindows && !incomingOnly)
+         _OptionCheckBox(
+@@ -601,7 +608,7 @@ class _GeneralState extends State<_General> {
+             ),
+           ),
+       ],
+-      if (!isWeb && !bind.isCustomClient())
++      if (updateAvailable)
+         _OptionCheckBox(
+           context,
+           'Check for software update on startup',
+@@ -2641,7 +2648,7 @@ class _AboutState extends State<_About> {
+       final scrollController = ScrollController();
+       return SingleChildScrollView(
+         controller: scrollController,
+-        child: _Card(title: translate('About RustDesk'), children: [
++        child: _Card(title: translate('About Veesta Desk'), children: [
+           Column(
+             crossAxisAlignment: CrossAxisAlignment.start,
+             children: [
+@@ -2661,20 +2668,41 @@ class _AboutState extends State<_About> {
+               SelectionArea(
+                   child: Text('${translate('ID')}: $myId')
+                       .marginSymmetric(vertical: 4.0)),
++              if (productUrl('privacy').isNotEmpty)
++                InkWell(
++                    onTap: () {
++                      launchUrlString(productUrl('privacy'));
++                    },
++                    child: Text(
++                      translate('Privacy Statement'),
++                      style: linkStyle,
++                    ).marginSymmetric(vertical: 4.0)),
++              if (productUrl('website').isNotEmpty)
++                InkWell(
++                    onTap: () {
++                      launchUrlString(productUrl('website'));
++                    },
++                    child: Text(
++                      translate('Website'),
++                      style: linkStyle,
++                    ).marginSymmetric(vertical: 4.0)),
++              // AGPL-3.0: tell users where the source of this build is and
++              // which project it is derived from.
++              if (productUrl('source').isNotEmpty)
++                InkWell(
++                    onTap: () {
++                      launchUrlString(productUrl('source'));
++                    },
++                    child: Text(
++                      translate('Source code'),
++                      style: linkStyle,
++                    ).marginSymmetric(vertical: 4.0)),
+               InkWell(
+                   onTap: () {
+-                    launchUrlString('https://rustdesk.com/privacy.html');
+-                  },
+-                  child: Text(
+-                    translate('Privacy Statement'),
+-                    style: linkStyle,
+-                  ).marginSymmetric(vertical: 4.0)),
+-              InkWell(
+-                  onTap: () {
+-                    launchUrlString('https://rustdesk.com');
++                    launchUrlString(productUrl('upstream'));
+                   },
+                   child: Text(
+-                    translate('Website'),
++                    '${translate('Open-source licenses')}: RustDesk (AGPL-3.0)',
+                     style: linkStyle,
+                   ).marginSymmetric(vertical: 4.0)),
+               Container(
+@@ -2688,16 +2716,16 @@ class _AboutState extends State<_About> {
+                       child: Column(
+                         crossAxisAlignment: CrossAxisAlignment.start,
+                         children: [
++                          // Required attribution: Veesta Desk is a modified
++                          // version of RustDesk (AGPL-3.0). Do not remove.
+                           Text(
+-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
++                            translate('derivative-notice'),
+                             style: const TextStyle(color: Colors.white),
+                           ),
+                           Text(
+-                            translate('Slogan_tip'),
+-                            style: TextStyle(
+-                                fontWeight: FontWeight.w800,
+-                                color: Colors.white),
+-                          )
++                            'RustDesk: Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
++                            style: const TextStyle(color: Colors.white),
++                          ).marginOnly(top: 8),
+                         ],
+                       ),
+                     ),
+@@ -2885,14 +2913,14 @@ class _WaylandCardState extends State<WaylandCard> {
+   final _clearShortcutsInhibitorFailedMsg = ''.obs;
+   // Don't show the shortcuts permission reset button for now.
+   // Users can change it manually:
+-  //   "Settings" -> "Apps" -> "RustDesk" -> "Permissions" -> "Inhibit Shortcuts".
++  //   "Settings" -> "Apps" -> "VeestaDesk" -> "Permissions" -> "Inhibit Shortcuts".
+   // For resetting(clearing) the permission from the portal permission store, you can
+-  // use (replace <desktop-id> with the RustDesk desktop file ID):
++  // use (replace <desktop-id> with the Veesta Desk desktop file ID):
+   //   busctl --user call org.freedesktop.impl.portal.PermissionStore \
+   //   /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore \
+   //   DeletePermission sss "gnome" "shortcuts-inhibitor" "<desktop-id>"
+-  // On a native install this is typically "rustdesk.desktop"; on Flatpak it is usually
+-  // the exported desktop ID derived from the Flatpak app-id (e.g. "com.rustdesk.RustDesk.desktop").
++  // On a native install this is typically "veestadesk.desktop"; on Flatpak it is usually
++  // the exported desktop ID derived from the Flatpak app-id (e.g. "com.veesta.VeestaDesk.desktop").
+   //
+   // We may add it back in the future if needed.
+   final showResetInhibitorPermission = false;
+diff --git a/flutter/lib/desktop/pages/file_manager_tab_page.dart b/flutter/lib/desktop/pages/file_manager_tab_page.dart
+index b6f633cf5..a5033a140 100644
+--- a/flutter/lib/desktop/pages/file_manager_tab_page.dart
++++ b/flutter/lib/desktop/pages/file_manager_tab_page.dart
+@@ -66,7 +66,7 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
+   void initState() {
+     super.initState();
+ 
+-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
++    veestaDeskWinManager.setMethodHandler((call, fromWindowId) async {
+       debugPrint(
+           "[FileTransfer] call ${call.method} with args ${call.arguments} from window $fromWindowId to ${windowId()}");
+       // for simplify, just replace connectionId
+diff --git a/flutter/lib/desktop/pages/install_page.dart b/flutter/lib/desktop/pages/install_page.dart
+index 58ff028f2..c13b0e09f 100644
+--- a/flutter/lib/desktop/pages/install_page.dart
++++ b/flutter/lib/desktop/pages/install_page.dart
+@@ -232,10 +232,10 @@ class _InstallPageBodyState extends State<_InstallPageBody>
+                               .marginOnly(bottom: em),
+                           InkWell(
+                             hoverColor: Colors.transparent,
+-                            onTap: () => launchUrlString(
+-                                'https://rustdesk.com/privacy.html'),
++                            onTap: () =>
++                                launchUrlString(productUrl('privacy')),
+                             child: Tooltip(
+-                              message: 'https://rustdesk.com/privacy.html',
++                              message: productUrl('privacy'),
+                               child: Row(children: [
+                                 Icon(Icons.launch_outlined, size: 16)
+                                     .marginOnly(right: 5),
+diff --git a/flutter/lib/desktop/pages/port_forward_tab_page.dart b/flutter/lib/desktop/pages/port_forward_tab_page.dart
+index a0833bf02..fe1029a61 100644
+--- a/flutter/lib/desktop/pages/port_forward_tab_page.dart
++++ b/flutter/lib/desktop/pages/port_forward_tab_page.dart
+@@ -57,7 +57,7 @@ class _PortForwardTabPageState extends State<PortForwardTabPage> {
+   void initState() {
+     super.initState();
+ 
+-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
++    veestaDeskWinManager.setMethodHandler((call, fromWindowId) async {
+       debugPrint(
+           "[Port Forward] call ${call.method} with args ${call.arguments} from window $fromWindowId");
+       // for simplify, just replace connectionId
+diff --git a/flutter/lib/desktop/pages/remote_tab_page.dart b/flutter/lib/desktop/pages/remote_tab_page.dart
+index acd46db55..669089c8c 100644
+--- a/flutter/lib/desktop/pages/remote_tab_page.dart
++++ b/flutter/lib/desktop/pages/remote_tab_page.dart
+@@ -108,7 +108,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
+       _update_remote_count();
+     }
+     tabController.onRemoved = (_, id) => onRemoveId(id);
+-    rustDeskWinManager.setMethodHandler(_remoteMethodHandler);
++    veestaDeskWinManager.setMethodHandler(_remoteMethodHandler);
+   }
+ 
+   @override
+diff --git a/flutter/lib/desktop/pages/terminal_tab_page.dart b/flutter/lib/desktop/pages/terminal_tab_page.dart
+index 3fa93fb9c..b4e6cdb59 100644
+--- a/flutter/lib/desktop/pages/terminal_tab_page.dart
++++ b/flutter/lib/desktop/pages/terminal_tab_page.dart
+@@ -504,7 +504,7 @@ class _TerminalTabPageState extends State<TerminalTabPage> {
+     // Add keyboard shortcut handler
+     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+ 
+-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
++    veestaDeskWinManager.setMethodHandler((call, fromWindowId) async {
+       print(
+           "[Remote Terminal] call ${call.method} with args ${call.arguments} from window $fromWindowId");
+       if (call.method == kWindowEventNewTerminal) {
+diff --git a/flutter/lib/desktop/pages/view_camera_tab_page.dart b/flutter/lib/desktop/pages/view_camera_tab_page.dart
+index b72a8674f..d3bd9a93e 100644
+--- a/flutter/lib/desktop/pages/view_camera_tab_page.dart
++++ b/flutter/lib/desktop/pages/view_camera_tab_page.dart
+@@ -108,7 +108,7 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
+       _update_remote_count();
+     }
+     tabController.onRemoved = (_, id) => onRemoveId(id);
+-    rustDeskWinManager.setMethodHandler(_remoteMethodHandler);
++    veestaDeskWinManager.setMethodHandler(_remoteMethodHandler);
+   }
+ 
+   @override
+diff --git a/flutter/lib/desktop/widgets/tabbar_widget.dart b/flutter/lib/desktop/widgets/tabbar_widget.dart
+index 76c931618..e6f12516e 100644
+--- a/flutter/lib/desktop/widgets/tabbar_widget.dart
++++ b/flutter/lib/desktop/widgets/tabbar_widget.dart
+@@ -455,7 +455,7 @@ class _DesktopTabState extends State<DesktopTab>
+         controller.clear();
+       }
+       await windowController.hide();
+-      await rustDeskWinManager
++      await veestaDeskWinManager
+           .call(WindowType.Main, kWindowEventHide, {"id": kWindowId!});
+     }
+ 
+@@ -481,8 +481,8 @@ class _DesktopTabState extends State<DesktopTab>
+ 
+     // hide window on close
+     if (isMainWindow) {
+-      if (rustDeskWinManager.getActiveWindows().contains(kMainWindowId)) {
+-        await rustDeskWinManager.unregisterActiveWindow(kMainWindowId);
++      if (veestaDeskWinManager.getActiveWindows().contains(kMainWindowId)) {
++        await veestaDeskWinManager.unregisterActiveWindow(kMainWindowId);
+       }
+       if (await _isLinuxWindowClosed()) return;
+       // macOS specific workaround, the window is not hiding when in fullscreen.
+@@ -654,7 +654,7 @@ class _DesktopTabState extends State<DesktopTab>
+                         Offstage(
+                             offstage: !showTitle,
+                             child: const Text(
+-                              "RustDesk",
++                              "Veesta Desk",
+                               style: TextStyle(fontSize: 13),
+                             ).marginOnly(left: 2))
+                       ]).marginOnly(
+@@ -1334,7 +1334,7 @@ class AddButton extends StatelessWidget {
+     return ActionIcon(
+         message: 'New Connection',
+         icon: IconFont.add,
+-        onTap: () => rustDeskWinManager.call(
++        onTap: () => veestaDeskWinManager.call(
+             WindowType.Main, kWindowMainWindowOnTop, ""),
+         isClose: false);
+   }
+diff --git a/flutter/lib/desktop/widgets/update_progress.dart b/flutter/lib/desktop/widgets/update_progress.dart
+index 959d97ff0..7c0e136c0 100644
+--- a/flutter/lib/desktop/widgets/update_progress.dart
++++ b/flutter/lib/desktop/widgets/update_progress.dart
+@@ -43,7 +43,7 @@ Future<void> handleUpdate(String releasePageUrl) async {
+   gFFI.dialogManager.dismissAll();
+   gFFI.dialogManager.show((setState, close, context) {
+     return CustomAlertDialog(
+-        title: Text(translate('Downloading {$appName}')),
++        title: Text(translate('Downloading {$appDisplayName}')),
+         content: UpdateProgress(
+                 releasePageUrl, verifiedDownloadUrl, downloadId, onCanceled)
+             .marginSymmetric(horizontal: 8)
+@@ -267,8 +267,8 @@ class UpdateProgressState extends State<UpdateProgress> {
+     msgBox(
+       gFFI.sessionId,
+       'custom-nocancel',
+-      '{$appName} Update',
+-      '{$appName}-to-update-tip',
++      '{$appDisplayName} Update',
++      '{$appDisplayName}-to-update-tip',
+       '',
+       gFFI.dialogManager,
+       onSubmit: () async {
+diff --git a/flutter/lib/main.dart b/flutter/lib/main.dart
+index 09250a86c..85497f19c 100644
+--- a/flutter/lib/main.dart
++++ b/flutter/lib/main.dart
+@@ -164,7 +164,7 @@ void runMainApp(bool startService) async {
+       windowManager.show();
+       windowManager.focus();
+       // Move registration of active main window here to prevent from async visible check.
+-      rustDeskWinManager.registerActiveWindow(kWindowMainId);
++      veestaDeskWinManager.registerActiveWindow(kWindowMainId);
+     }
+     windowManager.setOpacity(1);
+     windowManager.setTitle(getWindowName());
+@@ -496,8 +496,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
+           navigatorKey: globalKey,
+           debugShowCheckedModeBanner: false,
+           title: isWeb
+-              ? '${bind.mainGetAppNameSync()} Web Client V2 (Preview)'
+-              : bind.mainGetAppNameSync(),
++              ? '$appDisplayName Web Client V2 (Preview)'
++              : appDisplayName,
+           theme: MyTheme.lightTheme,
+           darkTheme: MyTheme.darkTheme,
+           themeMode: MyTheme.currentThemeMode(),
+diff --git a/flutter/lib/mobile/pages/connection_page.dart b/flutter/lib/mobile/pages/connection_page.dart
+index ff5dc828c..d21da66f1 100644
+--- a/flutter/lib/mobile/pages/connection_page.dart
++++ b/flutter/lib/mobile/pages/connection_page.dart
+@@ -84,7 +84,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
+       slivers: [
+         SliverList(
+             delegate: SliverChildListDelegate([
+-          if (!bind.isCustomClient() && !isIOS)
++          if (bind.mainIsUpdateCheckAvailable() && !isIOS)
+             Obx(() => _buildUpdateUI(stateGlobal.updateUrl.value)),
+           _buildRemoteIDTextField(),
+         ])),
+@@ -124,7 +124,8 @@ class _ConnectionPageState extends State<ConnectionPage> {
+         ? const SizedBox(height: 0)
+         : InkWell(
+             onTap: () async {
+-              final url = 'https://rustdesk.com/download';
++              final url = productUrl('download');
++              if (url.isEmpty) return;
+               // https://pub.dev/packages/url_launcher#configuration
+               // https://developer.android.com/training/package-visibility/use-cases#open-urls-custom-tabs
+               //
+diff --git a/flutter/lib/mobile/pages/file_manager_page.dart b/flutter/lib/mobile/pages/file_manager_page.dart
+index 06099c7e9..da16108b7 100644
+--- a/flutter/lib/mobile/pages/file_manager_page.dart
++++ b/flutter/lib/mobile/pages/file_manager_page.dart
+@@ -357,7 +357,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
+                             Icon(Icons.storage_outlined,
+                                 color: Theme.of(context).iconTheme.color),
+                             SizedBox(width: 5),
+-                            Text(translate('RustDesk storage')),
++                            Text(translate('Veesta Desk storage')),
+                           ],
+                         ),
+                       ),
+diff --git a/flutter/lib/mobile/pages/home_page.dart b/flutter/lib/mobile/pages/home_page.dart
+index fbf882593..eb5f2ad4a 100644
+--- a/flutter/lib/mobile/pages/home_page.dart
++++ b/flutter/lib/mobile/pages/home_page.dart
+@@ -150,7 +150,7 @@ class HomePageState extends State<HomePage> {
+         ],
+       );
+     }
+-    return Text(bind.mainGetAppNameSync());
++    return Text(appDisplayName);
+   }
+ }
+ 
+@@ -166,7 +166,7 @@ class WebHomePage extends StatelessWidget {
+       // backgroundColor: MyTheme.grayBg,
+       appBar: AppBar(
+         centerTitle: true,
+-        title: Text("${bind.mainGetAppNameSync()} (Preview)"),
++        title: Text("$appDisplayName (Preview)"),
+         actions: connectionPage.appBarActions,
+       ),
+       body: connectionPage,
+@@ -188,7 +188,7 @@ class WebHomePage extends StatelessWidget {
+           return;
+         }
+         list.removeAt(0);
+-        fakelink = "rustdesk://${list.join(s)}";
++        fakelink = "veestadesk://${list.join(s)}";
+         break;
+       }
+     }
+diff --git a/flutter/lib/mobile/pages/server_page.dart b/flutter/lib/mobile/pages/server_page.dart
+index ddc144578..7655b5cfa 100644
+--- a/flutter/lib/mobile/pages/server_page.dart
++++ b/flutter/lib/mobile/pages/server_page.dart
+@@ -583,7 +583,7 @@ class _PermissionCheckerState extends State<PermissionChecker> {
+                 title: Text(translate('Change Path')),
+                 content: Column(mainAxisSize: MainAxisSize.min, children: [
+                   ListTile(
+-                    title: Text(translate('RustDesk storage')),
++                    title: Text(translate('Veesta Desk storage')),
+                     onTap: () => close(true),
+                   ),
+                   ListTile(
+diff --git a/flutter/lib/mobile/pages/settings_page.dart b/flutter/lib/mobile/pages/settings_page.dart
+index 7fb78105a..b4d129c2b 100644
+--- a/flutter/lib/mobile/pages/settings_page.dart
++++ b/flutter/lib/mobile/pages/settings_page.dart
+@@ -38,7 +38,11 @@ class SettingsPage extends StatefulWidget implements PageShape {
+   State<SettingsPage> createState() => _SettingsState();
+ }
+ 
+-const url = 'https://rustdesk.com/';
++/// Product website (branding: VEESTADESK_WEBSITE_URL).
++String get url => productUrl('website');
++
++/// Host name of the product website, shown as the link text.
++String get websiteHost => Uri.tryParse(url)?.host ?? '';
+ 
+ enum KeepScreenOn {
+   never,
+@@ -584,7 +588,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
+               title: Column(
+                   crossAxisAlignment: CrossAxisAlignment.start,
+                   children: [
+-                    Text(translate('Keep RustDesk background service')),
++                    Text(translate('Keep Veesta Desk background service')),
+                     Text('* ${translate('Ignore Battery Optimizations')}',
+                         style: Theme.of(context).textTheme.bodySmall),
+                   ]),
+@@ -647,7 +651,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
+           gFFI.invokeMethod(AndroidChannel.kSetStartOnBootOpt, toValue);
+         }));
+ 
+-    if (!bind.isCustomClient()) {
++    if (bind.mainIsUpdateCheckAvailable()) {
+       enhancementsTiles.add(
+         SettingsTile.switchTile(
+           initialValue: _checkUpdateOnStartup,
+@@ -1066,7 +1070,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
+                 title: Text('${translate('Version')}: $version'),
+                 value: Padding(
+                   padding: EdgeInsets.symmetric(vertical: 8),
+-                  child: Text('rustdesk.com',
++                  child: Text(websiteHost,
+                       style: TextStyle(
+                         decoration: TextDecoration.underline,
+                       )),
+@@ -1099,7 +1103,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
+             SettingsTile(
+               title: Text(translate("Privacy Statement")),
+               onPressed: (context) =>
+-                  launchUrlString('https://rustdesk.com/privacy.html'),
++                  launchUrlString(productUrl('privacy')),
+               leading: Icon(Icons.privacy_tip),
+             )
+           ],
+@@ -1207,21 +1211,36 @@ void showThemeSettings(OverlayDialogManager dialogManager) async {
+ void showAbout(OverlayDialogManager dialogManager) {
+   dialogManager.show((setState, close, context) {
+     return CustomAlertDialog(
+-      title: Text(translate('About RustDesk')),
++      title: Text(translate('About Veesta Desk')),
+       content: Wrap(direction: Axis.vertical, spacing: 12, children: [
+         Text('Version: $version'),
+         InkWell(
+             onTap: () async {
+-              const url = 'https://rustdesk.com/';
+-              await launchUrl(Uri.parse(url));
++              await launchProductUrl('website');
+             },
+             child: Padding(
+               padding: EdgeInsets.symmetric(vertical: 8),
+-              child: Text('rustdesk.com',
++              child: Text(websiteHost,
+                   style: TextStyle(
+                     decoration: TextDecoration.underline,
+                   )),
+             )),
++        // Required attribution: Veesta Desk is a modified version of
++        // RustDesk (AGPL-3.0). Do not remove.
++        SizedBox(
++          width: 260,
++          child: Text(translate('derivative-notice'),
++              style: TextStyle(fontSize: 12)),
++        ),
++        InkWell(
++            onTap: () async {
++              await launchProductUrl(
++                  productUrl('source').isNotEmpty ? 'source' : 'upstream');
++            },
++            child: Text(translate('Source code'),
++                style: TextStyle(
++                  decoration: TextDecoration.underline,
++                ))),
+       ]),
+       actions: [],
+     );
+diff --git a/flutter/lib/mobile/widgets/android_file_transfer_setup.dart b/flutter/lib/mobile/widgets/android_file_transfer_setup.dart
+index e103f9f76..8aebbf33b 100644
+--- a/flutter/lib/mobile/widgets/android_file_transfer_setup.dart
++++ b/flutter/lib/mobile/widgets/android_file_transfer_setup.dart
+@@ -76,7 +76,7 @@ CustomAlertDialog _setupDialog(void Function([dynamic]) close) {
+               OutlinedButton(
+                 style: choiceStyle,
+                 onPressed: () => close(_FolderChoice.workspace),
+-                child: Text(translate('RustDesk storage')),
++                child: Text(translate('Veesta Desk storage')),
+               ),
+               const SizedBox(height: _folderChoiceSpacing),
+               OutlinedButton(
+diff --git a/flutter/lib/models/input_model.dart b/flutter/lib/models/input_model.dart
+index f782b94d1..06d4f5d60 100644
+--- a/flutter/lib/models/input_model.dart
++++ b/flutter/lib/models/input_model.dart
+@@ -353,7 +353,7 @@ class InputModel {
+     if (_sideButtonChannelInitialized) return;
+     _sideButtonChannelInitialized = true;
+ 
+-    const channel = MethodChannel('org.rustdesk.rustdesk/side_buttons');
++    const channel = MethodChannel('com.veesta.veestadesk/side_buttons');
+     channel.setMethodCallHandler((call) async {
+       if (call.method == 'onSideMouseButton') {
+         final args = call.arguments as Map<dynamic, dynamic>;
+@@ -1950,7 +1950,7 @@ class InputModel {
+   static Future<Rect?> fillRemoteCoordsAndGetCurFrame(
+       List<RemoteWindowCoords> remoteWindowCoords) async {
+     final coords =
+-        await rustDeskWinManager.getOtherRemoteWindowCoordsFromMain();
++        await veestaDeskWinManager.getOtherRemoteWindowCoordsFromMain();
+     final wc = WindowController.fromWindowId(kWindowId!);
+     try {
+       final frame = await wc.getFrame();
+diff --git a/flutter/lib/models/model.dart b/flutter/lib/models/model.dart
+index f20127f8f..4d3948bd2 100644
+--- a/flutter/lib/models/model.dart
++++ b/flutter/lib/models/model.dart
+@@ -754,7 +754,7 @@ class FfiModel with ChangeNotifier {
+       case kUrlActionClose:
+         debugPrint("closing all instances");
+         Future.microtask(() async {
+-          await rustDeskWinManager.closeAllSubWindows();
++          await veestaDeskWinManager.closeAllSubWindows();
+           windowManager.close();
+         });
+         break;
+@@ -2683,7 +2683,7 @@ class CanvasModel with ChangeNotifier {
+       bumpAmount.y += bumpAmount.y.sign * 0.5;
+ 
+       var bumpMouseSucceeded = _bumpMouseIsWorking &&
+-          (await rustDeskWinManager.call(WindowType.Main, kWindowBumpMouse,
++          (await veestaDeskWinManager.call(WindowType.Main, kWindowBumpMouse,
+                   {"dx": bumpAmount.x.round(), "dy": bumpAmount.y.round()}))
+               .result;
+ 
+@@ -3661,7 +3661,7 @@ class CursorModel with ChangeNotifier {
+   // delete leaks its handle until the process exits, and making the cursor again for a raster
+   // or a shape shown once more leaks another, so an LRU would leak more than keeping them.
+   //
+-  // Fixing the engine is not cheap. x64 runs our fork, rustdesk/engine, on Flutter 3.24; the
++  // Fixing the engine is not cheap. x64 runs our fork, veestadesk/engine, on Flutter 3.24; the
+   // fix is one more patch to rebuild, publish, and carry across every Flutter upgrade. arm64
+   // runs the stock engine of a newer Flutter, which has the same code: fixing it means
+   // porting the fork to that version and building and publishing an arm64 engine as well, or
+diff --git a/flutter/lib/models/native_model.dart b/flutter/lib/models/native_model.dart
+index a5307fb5f..4ccde3cee 100644
+--- a/flutter/lib/models/native_model.dart
++++ b/flutter/lib/models/native_model.dart
+@@ -25,13 +25,13 @@ typedef F3 = Pointer<Uint8> Function(Pointer<Utf8>, int);
+ typedef F3Dart = Pointer<Uint8> Function(Pointer<Utf8>, Int32);
+ typedef HandleEvent = Future<void> Function(Map<String, dynamic> evt);
+ 
+-/// The Linux bundle keeps the core library at lib/librustdesk.so next to the
++/// The Linux bundle keeps the core library at lib/libveestadesk.so next to the
+ /// executable. Prefer that copy, mirroring flutter/linux/main.cc: the plain
+ /// name relies on the loader search path, which repackaged installs may not
+ /// cover. https://github.com/rustdesk/rustdesk/discussions/14407
+ DynamicLibrary _openLinuxCoreLib() {
+   final bundled =
+-      '${File(Platform.resolvedExecutable).parent.path}/lib/librustdesk.so';
++      '${File(Platform.resolvedExecutable).parent.path}/lib/libveestadesk.so';
+   try {
+     if (File(bundled).existsSync()) {
+       return DynamicLibrary.open(bundled);
+@@ -39,7 +39,7 @@ DynamicLibrary _openLinuxCoreLib() {
+   } catch (e) {
+     debugPrint("Failed to load '$bundled': $e");
+   }
+-  return DynamicLibrary.open('librustdesk.so');
++  return DynamicLibrary.open('libveestadesk.so');
+ }
+ 
+ /// FFI wrapper around the native Rust core.
+@@ -49,7 +49,7 @@ class PlatformFFI {
+   // _homeDir is only needed for Android and IOS.
+   String _homeDir = '';
+   final _eventHandlers = <String, Map<String, HandleEvent>>{};
+-  late RustdeskImpl _ffiBind;
++  late VeestadeskImpl _ffiBind;
+   late String _appType;
+   StreamEventHandler? _eventCallback;
+ 
+@@ -58,9 +58,9 @@ class PlatformFFI {
+   static final PlatformFFI instance = PlatformFFI._();
+   final _toAndroidChannel = const MethodChannel('mChannel');
+ 
+-  RustdeskImpl get ffiBind => _ffiBind;
++  VeestadeskImpl get ffiBind => _ffiBind;
+   @visibleForTesting
+-  void setBindingForTesting(RustdeskImpl binding) => _ffiBind = binding;
++  void setBindingForTesting(VeestadeskImpl binding) => _ffiBind = binding;
+ 
+   F3? _session_get_rgba;
+ 
+@@ -138,17 +138,17 @@ class PlatformFFI {
+   Future<void> init(String appType) async {
+     _appType = appType;
+     final dylib = isAndroid
+-        ? DynamicLibrary.open('librustdesk.so')
++        ? DynamicLibrary.open('libveestadesk.so')
+         : isLinux
+             ? _openLinuxCoreLib()
+             : isWindows
+-                ? DynamicLibrary.open('librustdesk.dll')
++                ? DynamicLibrary.open('libveestadesk.dll')
+                 :
+                 // Use executable itself as the dynamic library for MacOS.
+                 // Multiple dylib instances will cause some global instances to be invalid.
+                 // eg. `lazy_static` objects in rust side, will be created more than once, which is not expected.
+                 //
+-                // isMacOS? DynamicLibrary.open("liblibrustdesk.dylib") :
++                // isMacOS? DynamicLibrary.open("liblibveestadesk.dylib") :
+                 DynamicLibrary.process();
+     debugPrint('initializing FFI $_appType');
+     try {
+@@ -159,7 +159,7 @@ class PlatformFFI {
+       } catch (e) {
+         debugPrint('Failed to get documents directory: $e');
+       }
+-      _ffiBind = RustdeskImpl(dylib);
++      _ffiBind = VeestadeskImpl(dylib);
+ 
+       if (isLinux) {
+         if (isMain) {
+@@ -261,10 +261,10 @@ class PlatformFFI {
+   }
+ 
+   /// Start listening to the Rust core's events and frames.
+-  void _startListenEvent(RustdeskImpl rustdeskImpl) {
++  void _startListenEvent(VeestadeskImpl veestadeskImpl) {
+     final appType =
+         _appType == kAppTypeDesktopRemote ? '$_appType,$kWindowId' : _appType;
+-    var sink = rustdeskImpl.startGlobalEventStream(appType: appType);
++    var sink = veestadeskImpl.startGlobalEventStream(appType: appType);
+     sink.listen((message) {
+       () async {
+         try {
+diff --git a/flutter/lib/models/platform_model.dart b/flutter/lib/models/platform_model.dart
+index 0f21587ad..c99ba2540 100644
+--- a/flutter/lib/models/platform_model.dart
++++ b/flutter/lib/models/platform_model.dart
+@@ -5,7 +5,7 @@ import 'package:flutter_hbb/generated_bridge.dart'
+ final platformFFI = PlatformFFI.instance;
+ final localeName = PlatformFFI.localeName;
+ 
+-RustdeskImpl get bind => platformFFI.ffiBind;
++VeestadeskImpl get bind => platformFFI.ffiBind;
+ 
+ String ffiGetByName(String name, [String arg = '']) {
+   return PlatformFFI.getByName(name, arg);
+diff --git a/flutter/lib/models/relative_mouse_model.dart b/flutter/lib/models/relative_mouse_model.dart
+index 2673cb8ae..f1020a630 100644
+--- a/flutter/lib/models/relative_mouse_model.dart
++++ b/flutter/lib/models/relative_mouse_model.dart
+@@ -61,7 +61,7 @@ class RelativeMouseModel {
+     if (_hostChannelInitialized) return;
+     _hostChannelInitialized = true;
+ 
+-    _hostChannel = const MethodChannel('org.rustdesk.rustdesk/host');
++    _hostChannel = const MethodChannel('com.veesta.veestadesk/host');
+     _hostChannel!.setMethodCallHandler((call) async {
+       if (call.method == 'onMouseDelta') {
+         final args = call.arguments as Map<dynamic, dynamic>;
+diff --git a/flutter/lib/models/shortcut_model.dart b/flutter/lib/models/shortcut_model.dart
+index 20014a5bd..862398944 100644
+--- a/flutter/lib/models/shortcut_model.dart
++++ b/flutter/lib/models/shortcut_model.dart
+@@ -91,7 +91,7 @@ class ShortcutModel {
+   /// The matcher has already consumed the chord. With no handler the action
+   /// is unavailable in this session (e.g. screenshot on a peer without
+   /// support), and the chord is a deliberate no-op: a bound chord always
+-  /// belongs to RustDesk and is never forwarded to the remote.
++  /// belongs to Veesta Desk and is never forwarded to the remote.
+   void onTriggered(String actionId) {
+     if (parent.target?.closed != false) return;
+     final option = _toolbarOptionForShortcut[actionId];
+@@ -556,7 +556,7 @@ void registerSessionShortcutActions(
+   registerKeyboardMode(kShortcutActionKeyboardModeLegacy, kKeyLegacyMode);
+ 
+   // Plug out all virtual displays (Windows + IDD only). Mirrors the toolbar's
+-  // "Plug out all" button — present in both IDD modes (RustDesk + Amyuni),
++  // "Plug out all" button — present in both IDD modes (Veesta Desk + Amyuni),
+   // built as a MenuButton inside `getVirtualDisplayMenuChildren`.
+   ffi.shortcutModel.register(kShortcutActionPlugOutAllVirtualDisplays, () {
+     if (ffi.connType != ConnType.defaultConn ||
+diff --git a/flutter/lib/models/terminal_model.dart b/flutter/lib/models/terminal_model.dart
+index 9c1eb97a2..819c8aa4b 100644
+--- a/flutter/lib/models/terminal_model.dart
++++ b/flutter/lib/models/terminal_model.dart
+@@ -10,7 +10,7 @@ import 'package:xterm/xterm.dart';
+ import 'input_modifier_utils.dart';
+ import 'model.dart';
+ import 'platform_model.dart';
+-import 'rustdesk_terminal.dart';
++import 'veestadesk_terminal.dart';
+ import 'terminal_copy_shortcut.dart';
+ import 'terminal_mouse_handler.dart';
+ 
+@@ -159,7 +159,7 @@ class TerminalModel with ChangeNotifier {
+   }
+ 
+   TerminalModel(this.parent, [this.terminalId = 0]) : id = parent.id {
+-    terminal = RustDeskTerminal(
++    terminal = VeestaDeskTerminal(
+       maxLines: 10000,
+       onClipboardWrite: writeTerminalClipboard,
+       clipboardWritePermission: () => terminalClipboardWritePermission(
+diff --git a/flutter/lib/models/terminal_mouse_handler.dart b/flutter/lib/models/terminal_mouse_handler.dart
+index 27bd5d6f0..04035b19f 100644
+--- a/flutter/lib/models/terminal_mouse_handler.dart
++++ b/flutter/lib/models/terminal_mouse_handler.dart
+@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
+ import 'package:xterm/xterm.dart';
+ 
+ import 'platform_model.dart';
+-import 'rustdesk_terminal.dart';
++import 'veestadesk_terminal.dart';
+ import 'terminal_copy_shortcut.dart';
+ import 'terminal_mouse_drag_reporter.dart';
+ import 'terminal_scroll_controller.dart';
+diff --git a/flutter/lib/models/terminal_web_clipboard_gesture.dart b/flutter/lib/models/terminal_web_clipboard_gesture.dart
+index 6b4dedf37..88fcacadc 100644
+--- a/flutter/lib/models/terminal_web_clipboard_gesture.dart
++++ b/flutter/lib/models/terminal_web_clipboard_gesture.dart
+@@ -9,7 +9,7 @@ extension _TerminalWebClipboardGesture on _TerminalMouseInteractionState {
+     if (!kIsWeb) return;
+     _cancelTerminalClipboardWrite();
+     final terminal = widget.terminal;
+-    if (terminal is! RustDeskTerminal || !terminal.isClipboardWriteAllowed) {
++    if (terminal is! VeestaDeskTerminal || !terminal.isClipboardWriteAllowed) {
+       return;
+     }
+     try {
+diff --git a/flutter/lib/models/rustdesk_terminal.dart b/flutter/lib/models/veestadesk_terminal.dart
+similarity index 80%
+rename from flutter/lib/models/rustdesk_terminal.dart
+rename to flutter/lib/models/veestadesk_terminal.dart
+index 452cba8dc..1a8f16f9d 100644
+--- a/flutter/lib/models/rustdesk_terminal.dart
++++ b/flutter/lib/models/veestadesk_terminal.dart
+@@ -6,8 +6,8 @@ import 'package:xterm/xterm.dart';
+ 
+ enum TerminalClipboardWritePermission { denied, unconfigured, allowed }
+ 
+-class RustDeskTerminal extends Terminal {
+-  RustDeskTerminal({
++class VeestaDeskTerminal extends Terminal {
++  VeestaDeskTerminal({
+     super.maxLines,
+     required TerminalClipboardWritePermission Function()
+         clipboardWritePermission,
+@@ -39,31 +39,31 @@ class RustDeskTerminal extends Terminal {
+   void _handlePrivateOsc(String code, List<String> args) {
+     if (code != _clipboardOscCode) return;
+     if (args.length != 2 || !_osc52Selection.hasMatch(args.first)) {
+-      debugPrint('[RustDeskTerminal] Rejected malformed OSC 52 command');
++      debugPrint('[VeestaDeskTerminal] Rejected malformed OSC 52 command');
+       return;
+     }
+     if (args.last == '?') {
+-      debugPrint('[RustDeskTerminal] Rejected OSC 52 clipboard query');
++      debugPrint('[VeestaDeskTerminal] Rejected OSC 52 clipboard query');
+       return;
+     }
+     final permission = _clipboardWritePermission();
+     if (permission == TerminalClipboardWritePermission.denied) {
+-      debugPrint('[RustDeskTerminal] Rejected unauthorized OSC 52 write');
++      debugPrint('[VeestaDeskTerminal] Rejected unauthorized OSC 52 write');
+       return;
+     }
+     final selection = args.first;
+     if (selection.isNotEmpty &&
+         !selection.contains(_systemClipboardSelection)) {
+-      debugPrint('[RustDeskTerminal] Ignored unsupported OSC 52 selection');
++      debugPrint('[VeestaDeskTerminal] Ignored unsupported OSC 52 selection');
+       return;
+     }
+     if (selection.replaceAll(_systemClipboardSelection, '').isNotEmpty) {
+-      debugPrint('[RustDeskTerminal] Ignored unsupported OSC 52 selections');
++      debugPrint('[VeestaDeskTerminal] Ignored unsupported OSC 52 selections');
+     }
+     final text = _decodeClipboardPayload(args.last);
+     if (text == null) return;
+     if (permission == TerminalClipboardWritePermission.unconfigured) {
+-      debugPrint('[RustDeskTerminal] Blocked OSC 52 write pending consent');
++      debugPrint('[VeestaDeskTerminal] Blocked OSC 52 write pending consent');
+       _onClipboardWriteBlocked?.call(text);
+       return;
+     }
+@@ -77,24 +77,24 @@ class RustDeskTerminal extends Terminal {
+       return;
+     }
+     debugPrint(
+-        '[RustDeskTerminal] OSC 52 clipboard write requires interaction');
++        '[VeestaDeskTerminal] OSC 52 clipboard write requires interaction');
+     _onClipboardWriteBlocked?.call(text);
+   }
+ 
+   String? _decodeClipboardPayload(String payload) {
+     if (payload.length > _maxBase64EncodedLength(_maxClipboardWriteBytes)) {
+-      debugPrint('[RustDeskTerminal] Rejected oversized OSC 52 payload');
++      debugPrint('[VeestaDeskTerminal] Rejected oversized OSC 52 payload');
+       return null;
+     }
+     try {
+       final bytes = base64.decode(payload);
+       if (bytes.length > _maxClipboardWriteBytes) {
+-        debugPrint('[RustDeskTerminal] Rejected oversized OSC 52 payload');
++        debugPrint('[VeestaDeskTerminal] Rejected oversized OSC 52 payload');
+         return null;
+       }
+       return utf8.decode(bytes);
+     } on FormatException {
+-      debugPrint('[RustDeskTerminal] Rejected malformed OSC 52 payload');
++      debugPrint('[VeestaDeskTerminal] Rejected malformed OSC 52 payload');
+       return null;
+     }
+   }
+diff --git a/flutter/lib/models/web_model.dart b/flutter/lib/models/web_model.dart
+index f27b6eec8..fa609da16 100644
+--- a/flutter/lib/models/web_model.dart
++++ b/flutter/lib/models/web_model.dart
+@@ -42,7 +42,7 @@ typedef HandleEvent = Future<void> Function(Map<String, dynamic> evt);
+ 
+ class PlatformFFI {
+   final _eventHandlers = <String, Map<String, HandleEvent>>{};
+-  final RustdeskImpl _ffiBind = RustdeskImpl();
++  final VeestadeskImpl _ffiBind = VeestadeskImpl();
+ 
+   static String getByName(String name, [String arg = '']) {
+     return context.callMethod('getByName', [name, arg]);
+@@ -71,7 +71,7 @@ class PlatformFFI {
+   static final PlatformFFI instance = PlatformFFI._();
+ 
+   static get localeName => window.navigator.language;
+-  RustdeskImpl get ffiBind => _ffiBind;
++  VeestadeskImpl get ffiBind => _ffiBind;
+ 
+   static Future<String> getVersion() async {
+     throw UnimplementedError();
+diff --git a/flutter/lib/utils/multi_window_manager.dart b/flutter/lib/utils/multi_window_manager.dart
+index 09bcc1a58..d78dfb09a 100644
+--- a/flutter/lib/utils/multi_window_manager.dart
++++ b/flutter/lib/utils/multi_window_manager.dart
+@@ -52,10 +52,10 @@ class MultiWindowCallResult {
+ /// Window Manager
+ /// mainly use it in `Main Window`
+ /// use it in sub window is not recommended
+-class RustDeskMultiWindowManager {
+-  RustDeskMultiWindowManager._();
++class VeestaDeskMultiWindowManager {
++  VeestaDeskMultiWindowManager._();
+ 
+-  static final instance = RustDeskMultiWindowManager._();
++  static final instance = VeestaDeskMultiWindowManager._();
+ 
+   final Set<int> _inactiveWindows = {};
+   final Set<int> _activeWindows = {};
+@@ -543,7 +543,7 @@ class RustDeskMultiWindowManager {
+   /// [Availability]
+   /// This function should only be called from main window.
+   /// For other windows, please post a unregister(hide) event to main window handler:
+-  /// `rustDeskWinManager.call(WindowType.Main, kWindowEventHide, {"id": windowId!});`
++  /// `veestaDeskWinManager.call(WindowType.Main, kWindowEventHide, {"id": windowId!});`
+   Future<void> unregisterActiveWindow(int windowId) async {
+     _activeWindows.remove(windowId);
+     if (windowId != kMainWindowId) {
+@@ -594,4 +594,4 @@ class RustDeskMultiWindowManager {
+   }
+ }
+ 
+-final rustDeskWinManager = RustDeskMultiWindowManager.instance;
++final veestaDeskWinManager = VeestaDeskMultiWindowManager.instance;
+diff --git a/flutter/lib/utils/platform_channel.dart b/flutter/lib/utils/platform_channel.dart
+index 9e53ca076..248bfb74d 100644
+--- a/flutter/lib/utils/platform_channel.dart
++++ b/flutter/lib/utils/platform_channel.dart
+@@ -5,7 +5,7 @@ import 'package:flutter_hbb/common.dart';
+ 
+ enum SystemWindowTheme { light, dark }
+ 
+-/// The platform channel for RustDesk.
++/// The platform channel for Veesta Desk.
+ class RdPlatformChannel {
+   RdPlatformChannel._();
+ 
+@@ -14,7 +14,7 @@ class RdPlatformChannel {
+   static RdPlatformChannel get instance => _windowUtil;
+ 
+   final MethodChannel _hostMethodChannel =
+-      MethodChannel("org.rustdesk.rustdesk/host");
++      MethodChannel("com.veesta.veestadesk/host");
+ 
+   /// Bump the position of the mouse cursor, if applicable
+   Future<bool> bumpMouse({required int dx, required int dy}) async {
+diff --git a/flutter/lib/web/bridge.dart b/flutter/lib/web/bridge.dart
+index 02b4b5b06..13a2b983b 100644
+--- a/flutter/lib/web/bridge.dart
++++ b/flutter/lib/web/bridge.dart
+@@ -92,7 +92,7 @@ class CursorShape {
+   });
+ }
+ 
+-class RustdeskImpl {
++class VeestadeskImpl {
+   // The core answers through the callback, before callMethod returns.
+   Future<CursorShape?> sessionGetCursorShape(
+       {required UuidValue sessionId, required String id, dynamic hint}) {
+@@ -875,6 +875,33 @@ class RustdeskImpl {
+     return js.context.callMethod('getByName', ['app-name']);
+   }
+ 
++  String mainGetAppDisplayNameSync({dynamic hint}) {
++    final name = mainGetAppNameSync(hint: hint);
++    return name == 'VeestaDesk' ? 'Veesta Desk' : name;
++  }
++
++  // Product pages of the web client; keep in sync with
++  // libs/hbb_common/src/branding.rs (the web build has no Rust core).
++  String mainGetProductUrl({required String name, dynamic hint}) {
++    const urls = {
++      'website': 'https://veesta.com',
++      'support': 'https://veesta.com/docs/en/technical-support',
++      'docs': 'https://veesta.com/docs/en',
++      'privacy': 'https://veesta.com/privacy.html',
++      'download': 'https://veesta.com/download',
++      'upstream': 'https://github.com/rustdesk/rustdesk',
++    };
++    return urls[name] ?? '';
++  }
++
++  bool mainIsUpdateCheckAvailable({dynamic hint}) {
++    return false;
++  }
++
++  bool mainIsIdServerConfigured({dynamic hint}) {
++    return true;
++  }
++
+   String mainUriPrefixSync({dynamic hint}) {
+     throw UnimplementedError("mainUriPrefixSync");
+   }
+@@ -1709,8 +1736,8 @@ class RustdeskImpl {
+   }
+ 
+   bool isCustomClient({dynamic hint}) {
+-    // is_custom_client() checks if app name is not "RustDesk"
+-    return mainGetAppNameSync(hint: hint) != "RustDesk";
++    // is_custom_client() checks if app name is not "VeestaDesk"
++    return mainGetAppNameSync(hint: hint) != "VeestaDesk";
+   }
+ 
+   bool isDisableSettings({dynamic hint}) {
+diff --git a/flutter/lib/web/terminal_font.dart b/flutter/lib/web/terminal_font.dart
+index 964924e4c..5dbc0ee55 100644
+--- a/flutter/lib/web/terminal_font.dart
++++ b/flutter/lib/web/terminal_font.dart
+@@ -8,12 +8,12 @@ import 'package:flutter/services.dart';
+ bool _loadRequested = false;
+ 
+ /// When Google CDNs are unreachable, `index.html` sets
+-/// `window.rustdeskLocalFonts` and `GoogleFonts.robotoMono()` cannot download
++/// `window.veestadeskLocalFonts` and `GoogleFonts.robotoMono()` cannot download
+ /// the terminal font. Load the copy bundled with the web app instead,
+ /// registered under the family name google_fonts gives the terminal's
+ /// TextStyle ('RobotoMono_regular').
+ Future<void> loadLocalTerminalFontIfNeeded() async {
+-  if (_loadRequested || js.context['rustdeskLocalFonts'] != true) {
++  if (_loadRequested || js.context['veestadeskLocalFonts'] != true) {
+     return;
+   }
+   _loadRequested = true;
+diff --git a/src/ui.rs b/src/ui.rs
+index c95a8ec04..1536efc72 100644
+--- a/src/ui.rs
++++ b/src/ui.rs
+@@ -42,7 +42,7 @@ pub fn start(args: &mut [String]) {
+     #[cfg(all(target_os = "linux", feature = "inline"))]
+     {
+         let app_dir = std::env::var("APPDIR").unwrap_or("".to_string());
+-        let mut so_path = "/usr/share/rustdesk/libsciter-gtk.so".to_owned();
++        let mut so_path = "/usr/share/veestadesk/libsciter-gtk.so".to_owned();
+         for (prefix, dir) in [
+             ("", "/usr"),
+             ("", "/app"),
+@@ -51,7 +51,7 @@ pub fn start(args: &mut [String]) {
+         ]
+         .iter()
+         {
+-            let path = format!("{prefix}{dir}/share/rustdesk/libsciter-gtk.so");
++            let path = format!("{prefix}{dir}/share/veestadesk/libsciter-gtk.so");
+             if std::path::Path::new(&path).exists() {
+                 so_path = path;
+                 break;
+@@ -84,7 +84,7 @@ pub fn start(args: &mut [String]) {
+     let mut frame = sciter::WindowBuilder::main_window().create();
+     #[cfg(windows)]
+     allow_err!(sciter::set_options(sciter::RuntimeOptions::UxTheming(true)));
+-    frame.set_title(&crate::get_app_name());
++    frame.set_title(&crate::get_app_display_name());
+     #[cfg(target_os = "macos")]
+     crate::platform::delegate::make_menubar(frame.get_host(), args.is_empty());
+     #[cfg(windows)]
+@@ -538,6 +538,10 @@ impl UI {
+         get_app_name()
+     }
+ 
++    fn get_app_display_name(&self) -> String {
++        crate::get_app_display_name()
++    }
++
+     fn get_software_ext(&self) -> String {
+         #[cfg(windows)]
+         let p = "exe";
+@@ -795,6 +799,7 @@ impl sciter::EventHandler for UI {
+         fn show_run_without_install();
+         fn run_without_install();
+         fn get_app_name();
++        fn get_app_display_name();
+         fn get_software_store_path();
+         fn get_software_ext();
+         fn open_url(String);
+diff --git a/src/ui/index.tis b/src/ui/index.tis
+index 4fee0bcfd..649c84501 100644
+--- a/src/ui/index.tis
++++ b/src/ui/index.tis
+@@ -94,7 +94,7 @@ class ConnectStatus: Reactor.Component {
+     }
+ 
+     event click $(#setup-server) () {
+-        handler.open_url("https://rustdesk.com/blog/id-relay-set/");
++        handler.open_url("https://veesta.com/blog/id-relay-set/");
+     }
+ }
+ 
+@@ -548,7 +548,7 @@ class MyIdMenu: Reactor.Component {
+                 <li #allow-darktheme><span>{svg_checkmark}</span>{translate('Dark Theme')}</li>
+                 <Languages />
+                 {disable_installation ? "" : <li #allow-auto-update><span>{svg_checkmark}</span>{translate('Auto update')}</li>} 
+-                <li #about>{translate('About')} {" "}{handler.get_app_name()}</li>
++                <li #about>{translate('About')} {" "}{handler.get_app_display_name()}</li>
+             </menu>
+         </popup>;
+     }
+@@ -598,15 +598,15 @@ class MyIdMenu: Reactor.Component {
+     }
+ 
+     function showAbout() {
+-        var name = handler.get_app_name();
++        var name = handler.get_app_display_name();
+         msgbox("custom-nocancel-nook-hasclose", translate("About") + " " + name, "<div style='line-height: 2em'> \
+             <div>Version: " + handler.get_version() + " \
+             <div>Fingerprint: " + handler.get_fingerprint() + " \
+-            <div .link .custom-event url='https://rustdesk.com/privacy.html'>" + translate("Privacy Statement") + "</div> \
+-            <div .link .custom-event url='https://rustdesk.com'>" + translate("Website") + "</div> \
+-	    <div style='background: #2c8cff; color: white; padding: 1em; margin-top: 1em;'>Copyright &copy; 2026 Purslane Tech Pte. Ltd.\
++            <div .link .custom-event url='https://veesta.com/privacy.html'>" + translate("Privacy Statement") + "</div> \
++            <div .link .custom-event url='https://veesta.com'>" + translate("Website") + "</div> \
++	    <div style='background: #2c8cff; color: white; padding: 1em; margin-top: 1em;'>" + translate("derivative-notice") + "\
++            <br />RustDesk: Copyright &copy; 2026 Purslane Tech Pte. Ltd.\
+             <br />" + handler.get_license() + " \
+-            <p style='font-weight: bold'>" + translate("Slogan_tip") + "</p>\
+             </div>\
+         </div>", "", function(el) {
+             if (el && el.attributes) {
+@@ -828,7 +828,7 @@ class UpdateMe: Reactor.Component {
+         var update_or_download = "download"; // !is_win ? "download" : "update";
+         return <div .install-me>
+             <div>{translate('Status')}</div>
+-            <div>There is a newer version of {handler.get_app_name()} ({handler.get_new_version()}) available.</div>
++            <div>There is a newer version of {handler.get_app_display_name()} ({handler.get_new_version()}) available.</div>
+             {is_custom_client
+                 ? <div style="font-size: 1em; font-weight: normal; text-align: left; padding-top: 1em;">{translate('Enable \"Auto update\" or contact your administrator for the latest version.')}</div>
+                 : <div #install-me.link>{translate('Click to ' + update_or_download)}</div>}
+@@ -837,10 +837,10 @@ class UpdateMe: Reactor.Component {
+     }
+ 
+     event click $(#install-me) {
+-        handler.open_url("https://rustdesk.com/download");
++        handler.open_url("https://veesta.com/download");
+         return;
+         if (!is_win) {
+-            handler.open_url("https://rustdesk.com");
++            handler.open_url("https://veesta.com");
+             return;
+         }
+         var url = software_update_url + '.' + handler.get_software_ext();
+@@ -1350,7 +1350,7 @@ event change $(#msgbox input[name='confirmation']) {
+ $(body).content(<div style="size:*"><App /><div #msgbox /></div>);
+ 
+ event click $(#powered-by) {
+-    handler.open_url("https://rustdesk.com");
++    handler.open_url("https://veesta.com");
+ }
+ 
+ event click $(#open-settings) (_, me) {
+@@ -1566,7 +1566,7 @@ function login() {
+         }, function(err, status) {
+             abLoading = false;
+             err = translate(err);
+-            if (url.indexOf('rustdesk') < 0) err = url + ', ' + err;
++            if (url.indexOf('veestadesk') < 0) err = url + ', ' + err;
+             show_progress(false, err);
+         });
+         return " ";
+@@ -1619,7 +1619,7 @@ function on_2fa_check(last_msg) {
+                 function(err, status) {
+                     abLoading = false;
+                     err = translate(err);
+-                    if (url.indexOf('rustdesk') < 0) err = url + ', ' + err;
++                    if (url.indexOf('veestadesk') < 0) err = url + ', ' + err;
+                     show_progress(false, err);
+                 }
+             );
+diff --git a/src/ui/install.tis b/src/ui/install.tis
+index fad407123..7ee756dd3 100644
+--- a/src/ui/install.tis
++++ b/src/ui/install.tis
+@@ -50,7 +50,7 @@ class Install: Reactor.Component {
+     }
+ 
+     event click $(#agreement) {
+-        view.open_url("http://rustdesk.com/privacy");
++        view.open_url("http://veesta.com/privacy");
+     }
+ 
+     event click $(#submit) {
+-- 
+2.43.0
+

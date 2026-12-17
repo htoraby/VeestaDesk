@@ -1,0 +1,47 @@
+From 6b6557d65e4cf4930184bbb271c0d9356f7b5072 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:24:33 +0000
+Subject: [PATCH 3/5] Use the Veesta Desk name in the crash notice and
+ display-server override
+
+This older hbb_common revision (used by the server) still carried two
+product strings that later moved out of the shared library upstream: the
+title of the crash notification and the name of the environment variable
+that forces the display server.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/platform/linux.rs | 2 +-
+ src/platform/mod.rs   | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/platform/linux.rs b/src/platform/linux.rs
+index 60c8714..69f970f 100644
+--- a/src/platform/linux.rs
++++ b/src/platform/linux.rs
+@@ -62,7 +62,7 @@ const INVALID_SESSION: &str = "4294967295";
+ 
+ pub fn get_display_server() -> String {
+     // Check for forced display server environment variable first
+-    if let Ok(forced_display) = std::env::var("RUSTDESK_FORCED_DISPLAY_SERVER") {
++    if let Ok(forced_display) = std::env::var("VEESTADESK_FORCED_DISPLAY_SERVER") {
+         return forced_display;
+     }
+ 
+diff --git a/src/platform/mod.rs b/src/platform/mod.rs
+index 5dc004a..5c046b9 100644
+--- a/src/platform/mod.rs
++++ b/src/platform/mod.rs
+@@ -55,7 +55,7 @@ extern "C" fn breakdown_signal_handler(sig: i32) {
+     if !info.is_empty() {
+         #[cfg(target_os = "linux")]
+         linux::system_message(
+-            "RustDesk",
++            crate::branding::APP_DISPLAY_NAME,
+             &format!("Got signal {} and exit.{}", sig, info),
+             true,
+         )
+-- 
+2.43.0
+

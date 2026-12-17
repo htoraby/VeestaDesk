@@ -1,0 +1,188 @@
+From 045205352ef2ec1f32d6ba6301ad5fd6b4757871 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:41:41 +0000
+Subject: [PATCH 08/14] Adapt the Flutter tests to the Veesta Desk identifiers
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ flutter/test/account_password_login_test.dart      |  2 +-
+ flutter/test/android_file_transfer_setup_test.dart |  2 +-
+ flutter/test/download_path_test.dart               |  4 ++--
+ flutter/test/file_model_test.dart                  |  2 +-
+ flutter/test/keyboard_mode_setting_test.dart       |  2 +-
+ flutter/test/remote_id_autocomplete_test.dart      |  2 +-
+ flutter/test/shortcut_model_test.dart              |  2 +-
+ flutter/test/shortcut_recording_dialog_test.dart   |  2 +-
+ flutter/test/uri_login_method_test.dart            | 10 +++++-----
+ flutter/test/waiting_for_image_dialog_test.dart    |  2 +-
+ 10 files changed, 15 insertions(+), 15 deletions(-)
+
+diff --git a/flutter/test/account_password_login_test.dart b/flutter/test/account_password_login_test.dart
+index ffb3ad89f..3709133dc 100644
+--- a/flutter/test/account_password_login_test.dart
++++ b/flutter/test/account_password_login_test.dart
+@@ -9,7 +9,7 @@ import 'package:flutter_hbb/generated_bridge.dart';
+ import 'package:flutter_hbb/models/platform_model.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ 
+-class _Binding extends Fake implements RustdeskImpl {
++class _Binding extends Fake implements VeestadeskImpl {
+   String hidePasswordLogin = '';
+   String? authenticatedProvider;
+   Future<String?>? loginOptionsResponse;
+diff --git a/flutter/test/android_file_transfer_setup_test.dart b/flutter/test/android_file_transfer_setup_test.dart
+index 3098e3ac9..e178efd35 100644
+--- a/flutter/test/android_file_transfer_setup_test.dart
++++ b/flutter/test/android_file_transfer_setup_test.dart
+@@ -8,7 +8,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
+ import 'package:flutter_hbb/models/server_model.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ 
+-class _Binding extends Fake implements RustdeskImpl {
++class _Binding extends Fake implements VeestadeskImpl {
+   final options = <String, String>{};
+ 
+   @override
+diff --git a/flutter/test/download_path_test.dart b/flutter/test/download_path_test.dart
+index fca6fe245..66bc389ff 100644
+--- a/flutter/test/download_path_test.dart
++++ b/flutter/test/download_path_test.dart
+@@ -9,7 +9,7 @@ import 'package:uuid/uuid.dart';
+ 
+ final _sessionId = UuidValue('00000000-0000-4000-8000-000000000001');
+ 
+-class _Binding extends Fake implements RustdeskImpl {
++class _Binding extends Fake implements VeestadeskImpl {
+   final sent = <String>[];
+   final created = <String>[];
+   int nextId = 0;
+@@ -159,7 +159,7 @@ void main() {
+ 
+   test('empty-directory downloads refuse existing local links', () async {
+     final temporary =
+-        await Directory.systemTemp.createTemp('rustdesk_download_');
++        await Directory.systemTemp.createTemp('veestadesk_download_');
+     addTearDown(() => temporary.delete(recursive: true));
+     final outside = await Directory('${temporary.path}/outside').create();
+     final downloads = await Directory('${temporary.path}/downloads').create();
+diff --git a/flutter/test/file_model_test.dart b/flutter/test/file_model_test.dart
+index f6823114b..f6fc7aa4c 100644
+--- a/flutter/test/file_model_test.dart
++++ b/flutter/test/file_model_test.dart
+@@ -50,7 +50,7 @@ class _SentRead {
+   const _SentRead(this.path, this.includeHidden);
+ }
+ 
+-class _FileBinding extends Fake implements RustdeskImpl {
++class _FileBinding extends Fake implements VeestadeskImpl {
+   int _jobId = 0;
+   final emptyDirsDispatch = Completer<void>();
+ 
+diff --git a/flutter/test/keyboard_mode_setting_test.dart b/flutter/test/keyboard_mode_setting_test.dart
+index 3b0c01677..6b3e88b59 100644
+--- a/flutter/test/keyboard_mode_setting_test.dart
++++ b/flutter/test/keyboard_mode_setting_test.dart
+@@ -3,7 +3,7 @@ import 'package:flutter_hbb/generated_bridge.dart';
+ import 'package:flutter_hbb/models/platform_model.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ 
+-class _Binding extends Fake implements RustdeskImpl {
++class _Binding extends Fake implements VeestadeskImpl {
+   final String sources;
+   _Binding(this.sources);
+ 
+diff --git a/flutter/test/remote_id_autocomplete_test.dart b/flutter/test/remote_id_autocomplete_test.dart
+index 41aac0d77..18acddc8a 100644
+--- a/flutter/test/remote_id_autocomplete_test.dart
++++ b/flutter/test/remote_id_autocomplete_test.dart
+@@ -9,7 +9,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ import 'package:provider/provider.dart';
+ 
+-class _OutgoingClient extends Fake implements RustdeskImpl {
++class _OutgoingClient extends Fake implements VeestadeskImpl {
+   @override
+   bool isOutgoingOnly({dynamic hint}) => true;
+   @override
+diff --git a/flutter/test/shortcut_model_test.dart b/flutter/test/shortcut_model_test.dart
+index 28aef7e78..2555ea838 100644
+--- a/flutter/test/shortcut_model_test.dart
++++ b/flutter/test/shortcut_model_test.dart
+@@ -18,7 +18,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
+ import 'package:flutter_hbb/models/shortcut_model.dart';
+ import 'package:uuid/uuid.dart';
+ 
+-class _ChatBinding extends Fake implements RustdeskImpl {
++class _ChatBinding extends Fake implements VeestadeskImpl {
+   final sent = <(SessionID, String)>[];
+   final cmSent = <(int, String)>[];
+ 
+diff --git a/flutter/test/shortcut_recording_dialog_test.dart b/flutter/test/shortcut_recording_dialog_test.dart
+index d4eae6b6d..e19d340da 100644
+--- a/flutter/test/shortcut_recording_dialog_test.dart
++++ b/flutter/test/shortcut_recording_dialog_test.dart
+@@ -7,7 +7,7 @@ import 'package:flutter_hbb/generated_bridge.dart';
+ import 'package:flutter_hbb/models/platform_model.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ 
+-class _Binding extends Fake implements RustdeskImpl {
++class _Binding extends Fake implements VeestadeskImpl {
+   @override
+   String translate(
+           {required String name, required String locale, dynamic hint}) =>
+diff --git a/flutter/test/uri_login_method_test.dart b/flutter/test/uri_login_method_test.dart
+index 0601a39c1..efbae6bb6 100644
+--- a/flutter/test/uri_login_method_test.dart
++++ b/flutter/test/uri_login_method_test.dart
+@@ -15,21 +15,21 @@ void main() {
+     ]) {
+       expect(
+         urlLinkToCmdArgs(
+-            Uri.parse('rustdesk://$type/123456789?request-approval=true')),
++            Uri.parse('veestadesk://$type/123456789?request-approval=true')),
+         ['--$type', '123456789', '--request-approval'],
+       );
+     }
+     expect(
+-      urlLinkToCmdArgs(Uri.parse('rustdesk://123456789?request-approval=true')),
++      urlLinkToCmdArgs(Uri.parse('veestadesk://123456789?request-approval=true')),
+       ['--connect', '123456789', '--request-approval'],
+     );
+   });
+ 
+   test('omitted and empty passwords retain automatic login', () {
+-    expect(urlLinkToCmdArgs(Uri.parse('rustdesk://123456789')),
++    expect(urlLinkToCmdArgs(Uri.parse('veestadesk://123456789')),
+         ['--connect', '123456789']);
+     for (final query in ['password=', 'password=&request-approval=false']) {
+-      expect(urlLinkToCmdArgs(Uri.parse('rustdesk://123456789?$query')),
++      expect(urlLinkToCmdArgs(Uri.parse('veestadesk://123456789?$query')),
+           ['--connect', '123456789', '--password', '']);
+     }
+   });
+@@ -39,7 +39,7 @@ void main() {
+       'password=provided&request-approval=true',
+       'request-approval=true&password=provided',
+     ]) {
+-      expect(urlLinkToCmdArgs(Uri.parse('rustdesk://123456789?$query')),
++      expect(urlLinkToCmdArgs(Uri.parse('veestadesk://123456789?$query')),
+           ['--connect', '123456789', '--request-approval']);
+     }
+   });
+diff --git a/flutter/test/waiting_for_image_dialog_test.dart b/flutter/test/waiting_for_image_dialog_test.dart
+index e1d7115d1..f5f52616a 100644
+--- a/flutter/test/waiting_for_image_dialog_test.dart
++++ b/flutter/test/waiting_for_image_dialog_test.dart
+@@ -5,7 +5,7 @@ import 'package:flutter_hbb/generated_bridge.dart';
+ import 'package:flutter_hbb/models/platform_model.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ 
+-class _Binding extends Fake implements RustdeskImpl {
++class _Binding extends Fake implements VeestadeskImpl {
+   @override
+   String translate(
+           {required String name, required String locale, dynamic hint}) =>
+-- 
+2.43.0
+

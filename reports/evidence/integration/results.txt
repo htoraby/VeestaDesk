@@ -1,0 +1,23 @@
+PASS  ID server and relay server are listening
+PASS  permanent password set through the CLI
+PASS  host has an ID (6096426)
+PASS  host registered its public key with the ID server
+PASS  host confirmed the server key
+PASS  configuration lives in ~/.config/veestadesk
+PASS  remote desktop window opened
+PASS  end-to-end encrypted channel established (secure_connection ok)
+PASS  controller displays the host's screen (direct session)
+PASS  connection brokered by the ID server (hole punched)
+PASS  remote input: controller pointer moved the host pointer (x:512 y:384 -> x:662 y:548)
+PASS  remote desktop window opened (relay)
+PASS  relay server paired the two peers
+PASS  controller displays the host's screen (relayed session)
+PASS  no remote picture with a wrong password
+PASS  host did not start screen capture for the unauthenticated connection
+PASS  the connection itself was reachable (the rejection is the password check)
+PASS  no remote picture with a wrong server key
+PASS  client reports 'Key mismatch'
+PASS  ID server refused the request (invalid key)
+PASS  client stays idle and says no ID server is configured
+PASS  no upstream server is contacted or mentioned
+PASS  unconfigured client sent nothing to the ID server

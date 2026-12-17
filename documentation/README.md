@@ -1,0 +1,124 @@
+# Veesta Desk documentation
+
+Veesta Desk is a remote desktop product made of two parts:
+
+- **Veesta Desk** (`veestadesk`) — the client application (Flutter user
+  interface on a Rust core). It is both the program you control other
+  machines with and the agent that makes a machine controllable.
+- **Veesta Desk Server** (`veestadesk-server`) — the self-hosted server that
+  clients register with: `veestadesk-hbbs` (ID/rendezvous server),
+  `veestadesk-hbbr` (relay server) and `veestadesk-utils` (key and
+  diagnostics tool).
+
+Veesta Desk is a rebranded derivative of the open-source RustDesk project:
+the client is based on RustDesk 1.5.5 and the server on RustDesk Server
+1.1.16, both under the GNU AGPL v3.0. The network protocol, encryption, key
+exchange, password handling and ports (21115-21119) are unchanged from
+upstream. What changed is the identity (names, identifiers, artwork, web
+pages under `veesta.com`) and the defaults: **no ID, relay, API or update
+server and no server key is compiled into the client**, and self-update is
+off unless a build supplies its own release repository and signing key.
+
+## Documents
+
+| Document | What it covers |
+| --- | --- |
+| [BUILD_LINUX.md](BUILD_LINUX.md) | Building the Linux x86-64 client and its `.deb` on Ubuntu 24.04 with the workspace scripts |
+| [BUILD_WINDOWS.md](BUILD_WINDOWS.md) | Building the Windows client |
+| [BUILD_SERVER.md](BUILD_SERVER.md) | Building the server (glibc and static musl), running its tests |
+| [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md) | Installing the server on a systemd Linux host, layout, ports, backup, update, uninstall, running without systemd |
+| [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md) | `veestadesk-server.conf`, command-line options, environment variables, the key pair, relay settings, `veestadesk-utils` |
+| [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md) | Pointing clients at a server (UI, command line, build-time `VEESTADESK_*` variables), file locations, URL scheme, updates |
+| [DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md) | Status of container deployment (deferred) and what it would take |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Problems met during the work and their fixes, plus common operational problems |
+| [BRANDING_GUIDE.md](BRANDING_GUIDE.md) | How the rebranding is done (rules, artwork, audit) |
+| [UPSTREAM_UPDATE_GUIDE.md](UPSTREAM_UPDATE_GUIDE.md) | Moving to a newer upstream release |
+| [LICENSE_COMPLIANCE.md](LICENSE_COMPLIANCE.md) | AGPL-3.0 obligations, attribution, source availability |
+
+Reports (in [`../reports/`](../reports/)):
+
+- [PROJECT_STATUS.md](../reports/PROJECT_STATUS.md) — authoritative status:
+  versions, design decisions, what was built and tested, what is still open.
+- [evidence/integration/](../reports/evidence/integration/) — logs and
+  screenshots of the client↔server integration test;
+  [results.txt](../reports/evidence/integration/results.txt) lists the 23
+  checks.
+- [logs/](../reports/logs/) — server smoke-test logs.
+
+## Repositories
+
+The workspace repository (this one) holds the scripts, documentation,
+reports and artwork. The source code lives in three separate Git
+repositories next to it; they are **not** tracked by the workspace:
+
+| Directory | What it is | Branch | Based on |
+| --- | --- | --- | --- |
+| `veestadesk/` | Client | `veestadesk` | upstream `rustdesk` tag `1.5.5` (`c8fcee54…`) |
+| `veestadesk-server/` | Server | `veestadesk` | upstream `rustdesk-server` tag `1.1.16` (`73523b31…`) |
+| `hbb_common/` | Fork of the shared library used by both, as the submodule `libs/hbb_common` | `veestadesk-client`, `veestadesk-server` | upstream `hbb_common` at the commits each project pinned |
+
+Each source repository keeps the upstream project as the remote `upstream`.
+The submodule URL is the relative `../hbb_common`, so it resolves to the
+sibling repository both locally and on a Git host where the three
+repositories sit side by side.
+
+`sources/` in the workspace holds incremental Git bundles and patch series of
+the three repositories. `scripts/setup/fetch-sources.sh` restores the
+repositories from them (it clones the public upstream and applies the Veesta
+Desk commits); `scripts/release/export-sources.sh` writes them.
+
+Other workspace directories:
+
+```
+scripts/env.sh           pinned upstream revisions and tool versions (read by every script)
+scripts/setup/           system packages, Rust, Flutter, vcpkg, sources, submodules
+scripts/build/           build-server.sh, generate-bridge.sh, build-client-linux.sh
+scripts/test/            run-server-tests.sh, integration-test.sh, branding-audit.py
+scripts/release/         export-sources.sh
+scripts/branding/        rebrand.py, rules.py, allowlist.py, generate-assets.py
+branding/                artwork masters (currently temporary placeholders)
+toolchains/              Flutter SDKs, vcpkg, private CMake, cargo target dir (not tracked)
+artifacts/               release binaries and packages
+```
+
+## Where to start
+
+- **Run a server**: [BUILD_SERVER.md](BUILD_SERVER.md) →
+  [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md) →
+  [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md). Note the server's public
+  key (`id_ed25519.pub`); every client needs it.
+- **Connect clients to it**: [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md).
+- **Build the client**: [BUILD_LINUX.md](BUILD_LINUX.md) (or
+  [BUILD_WINDOWS.md](BUILD_WINDOWS.md)). To ship clients that work out of the
+  box, set `VEESTADESK_ID_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY` at build
+  time.
+- **Something does not work**: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+The short version of a full rebuild on a fresh Ubuntu 24.04 x86-64 machine,
+from the workspace root:
+
+```bash
+scripts/setup/install-system-deps.sh && scripts/setup/install-rust.sh
+scripts/setup/install-flutter.sh && scripts/setup/fetch-sources.sh
+scripts/setup/prepare-vcpkg.sh
+scripts/build/build-server.sh && scripts/build/build-client-linux.sh
+scripts/test/run-server-tests.sh && sudo scripts/test/integration-test.sh
+```
+
+## What has been verified
+
+Only Linux x86-64 was built and tested (on Ubuntu 24.04). From
+[PROJECT_STATUS.md](../reports/PROJECT_STATUS.md):
+
+| Item | Result |
+| --- | --- |
+| Server build (`veestadesk-hbbs`, `veestadesk-hbbr`, `veestadesk-utils` 1.1.16) | built (glibc and static musl) |
+| Client build (`veestadesk-1.5.5.deb`, 28,088,674 bytes) | built |
+| Server smoke test (`scripts/test/run-server-tests.sh`) | 27/27 pass |
+| Client↔server integration test (`scripts/test/integration-test.sh`) | 23/23 pass |
+| Branding audit of sources (`scripts/test/branding-audit.py`) | 0 unexplained references |
+| Server systemd units | pass `systemd-analyze verify`; **not run under systemd** (the build container has no systemd) |
+
+Not built or tested here: Windows, macOS, Android and iOS clients; the
+client RPM; the server `.deb` packages in `veestadesk-server/debian/`;
+anything that needs a running systemd; container images.

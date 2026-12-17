@@ -1,0 +1,41 @@
+systemd running: 0
+PASS  install.sh succeeded
+PASS  /opt/veestadesk-server/bin/veestadesk-hbbs installed
+PASS  /opt/veestadesk-server/bin/veestadesk-hbbr installed
+PASS  /opt/veestadesk-server/bin/veestadesk-utils installed
+PASS  service user veestadesk exists
+PASS  service user has no login shell
+PASS  /var/lib/veestadesk-server is veestadesk:veestadesk 0750
+PASS  /var/log/veestadesk-server is veestadesk:veestadesk 0750
+PASS  configuration file is root:veestadesk 0640
+PASS  unit veestadesk-hbbs.service installed
+PASS  unit veestadesk-hbbr.service installed
+PASS  systemd-analyze verify: both units are valid
+PASS  configure.sh --relay accepted
+PASS  configuration file updated
+PASS  configure.sh refuses an empty key
+PASS  configure.sh refuses an invalid port
+PASS  port 21115 listening
+PASS  port 21116 listening
+PASS  port 21117 listening
+PASS  port 21118 listening
+PASS  port 21119 listening
+PASS  private key is owned by veestadesk, mode 0600
+PASS  servers run as the unprivileged user, not as root
+PASS  status.sh reports versions and the public key
+PASS  configure.sh --show prints the client settings
+PASS  logs.sh shows the service log
+PASS  backup.sh succeeded
+PASS  backup archive is mode 0600
+PASS  backup contains etc/veestadesk-server.conf
+PASS  backup contains data/id_ed25519
+PASS  backup contains data/id_ed25519.pub
+PASS  backup contains data/db_v2.sqlite3
+PASS  update.sh replaced the binaries
+PASS  previous binaries kept for rollback
+PASS  installed binary matches the release
+PASS  uninstall.sh succeeded
+PASS  software and units removed
+PASS  configuration and key kept without --purge
+PASS  uninstall.sh --purge succeeded
+PASS  configuration, data, logs and the service user removed

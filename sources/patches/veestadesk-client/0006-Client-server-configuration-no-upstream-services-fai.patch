@@ -1,0 +1,1155 @@
+From bdc258a5977df4bc909f490a14276f11dbd48c98 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:41:40 +0000
+Subject: [PATCH 06/14] Client-server configuration: no upstream services,
+ fail-closed updates
+
+- Without a configured ID server the client stays idle (and says so)
+  instead of registering with the upstream public server; connecting
+  reports a clear error. "id@public" means the build's own ID server.
+- A relay server compiled into the build (VEESTADESK_RELAY_SERVER) applies
+  only while the build's own ID server is in use.
+- Help links come from the product documentation site.
+- Self-update: the upstream release key is no longer trusted. Trusted keys
+  (VEESTADESK_UPDATE_PUBLIC_KEY / _KEY_ID) and the release repository
+  (VEESTADESK_UPDATE_GITHUB_REPO) are build-time settings; without them
+  every update path fails closed. Metadata names and the signature context
+  are Veesta Desk's own, so upstream-signed metadata can never validate.
+
+The rendezvous/relay protocol, key verification and authentication are
+unchanged.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ res/update/generate_update_metadata.py      |  8 +--
+ res/update/test_generate_update_metadata.py | 30 ++++++------
+ res/update/test_macos_update_scripts.py     |  6 +--
+ res/update/test_update_metadata_cli.py      |  6 +--
+ src/client.rs                               | 36 ++++++++++----
+ src/client/io_loop.rs                       | 14 +++---
+ src/client/screenshot.rs                    |  4 +-
+ src/custom_server.rs                        | 40 +++++++--------
+ src/hbbs_http/account.rs                    |  2 +-
+ src/hbbs_http/sync.rs                       |  2 +-
+ src/manual_update.rs                        | 24 ++++-----
+ src/rendezvous_mediator.rs                  | 20 +++++---
+ src/update_hash.rs                          |  6 +--
+ src/update_metadata.rs                      | 54 ++++++++++++++++-----
+ src/update_metadata/offline.rs              |  2 +-
+ src/update_metadata/offline_tests.rs        | 20 ++++----
+ src/update_metadata_tests.rs                | 30 ++++++------
+ src/updater.rs                              | 12 ++---
+ src/updater/artifact.rs                     | 34 +++++++------
+ src/updater/download/tests.rs               | 10 ++--
+ 20 files changed, 210 insertions(+), 150 deletions(-)
+
+diff --git a/res/update/generate_update_metadata.py b/res/update/generate_update_metadata.py
+index d3436e9f1..08d3622c4 100644
+--- a/res/update/generate_update_metadata.py
++++ b/res/update/generate_update_metadata.py
+@@ -21,13 +21,13 @@ from update_metadata_policy import (
+     validate_release_base_url,
+ )
+ 
+-APP_NAME = "rustdesk"
++APP_NAME = "veestadesk"
+ SCHEMA_VERSION = 1
+ SIGNATURE_ALGORITHM = "ed25519"
+-SIGNATURE_CONTEXT = b"RustDesk update metadata v1\n"
++SIGNATURE_CONTEXT = b"Veesta Desk update metadata v1\n"
+ KEY_ID = "2026-ed25519-main"
+-SEED_ENV = "RUSTDESK_UPDATE_ED25519_SEED"
+-PUBLIC_KEY_ENV = "RUSTDESK_UPDATE_ED25519_PUBLIC_KEY"
++SEED_ENV = "VEESTADESK_UPDATE_ED25519_SEED"
++PUBLIC_KEY_ENV = "VEESTADESK_UPDATE_ED25519_PUBLIC_KEY"
+ 
+ 
+ def fail(message):
+diff --git a/res/update/test_generate_update_metadata.py b/res/update/test_generate_update_metadata.py
+index e632deefd..faf09137b 100644
+--- a/res/update/test_generate_update_metadata.py
++++ b/res/update/test_generate_update_metadata.py
+@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import serialization
+ from cryptography.hazmat.primitives.asymmetric import ed25519
+ 
+ SCRIPT = Path(__file__).with_name("generate_update_metadata.py")
+-OFFICIAL_RELEASE_BASE_URL = "https://github.com/rustdesk/rustdesk/releases/download"
++OFFICIAL_RELEASE_BASE_URL = "https://github.com/veestadesk/veestadesk/releases/download"
+ 
+ 
+ class GenerateUpdateMetadataTest(unittest.TestCase):
+@@ -36,12 +36,12 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+ 
+     def run_script(self, *args, seed=None, public_key=None):
+         env = os.environ.copy()
+-        env.pop("RUSTDESK_UPDATE_ED25519_SEED", None)
+-        env.pop("RUSTDESK_UPDATE_ED25519_PUBLIC_KEY", None)
++        env.pop("VEESTADESK_UPDATE_ED25519_SEED", None)
++        env.pop("VEESTADESK_UPDATE_ED25519_PUBLIC_KEY", None)
+         if seed is not None:
+-            env["RUSTDESK_UPDATE_ED25519_SEED"] = seed
++            env["VEESTADESK_UPDATE_ED25519_SEED"] = seed
+         if public_key is not None:
+-            env["RUSTDESK_UPDATE_ED25519_PUBLIC_KEY"] = public_key
++            env["VEESTADESK_UPDATE_ED25519_PUBLIC_KEY"] = public_key
+         return subprocess.run(
+             [sys.executable, str(SCRIPT), *args],
+             cwd=SCRIPT.parents[2],
+@@ -50,7 +50,7 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+             capture_output=True,
+         )
+ 
+-    def artifact(self, name="rustdesk-1.4.6-x86_64.exe", data=b"rustdesk"):
++    def artifact(self, name="veestadesk-1.4.6-x86_64.exe", data=b"veestadesk"):
+         path = self.root / name
+         path.write_bytes(data)
+         return path
+@@ -61,12 +61,12 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+         *,
+         version="1.4.6",
+         release_id="v1.4.6",
+-        package_id="rustdesk",
++        package_id="veestadesk",
+         release_base_url=OFFICIAL_RELEASE_BASE_URL,
+         seed=None,
+     ):
+-        metadata = self.root / "rustdesk-update.json"
+-        signature = self.root / "rustdesk-update.json.sig"
++        metadata = self.root / "veestadesk-update.json"
++        signature = self.root / "veestadesk-update.json.sig"
+         args = ["sign"]
+         for platform, arch, file_format, path in artifacts:
+             args.extend(["--artifact", platform, arch, file_format, str(path)])
+@@ -98,7 +98,7 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+         artifacts,
+         *,
+         public_key=None,
+-        package_id="rustdesk",
++        package_id="veestadesk",
+         release_base_url=OFFICIAL_RELEASE_BASE_URL,
+     ):
+         args = [
+@@ -136,7 +136,7 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+ 
+     def test_signs_and_verifies_release_artifacts(self):
+         exe = self.artifact()
+-        dmg = self.artifact("rustdesk-1.4.6-aarch64.dmg", b"dmg")
++        dmg = self.artifact("veestadesk-1.4.6-aarch64.dmg", b"dmg")
+         specs = [("windows", "x86_64", "exe", exe), ("macos", "aarch64", "dmg", dmg)]
+ 
+         metadata, signature, signed = self.sign(specs)
+@@ -154,7 +154,7 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+         artifact.write_bytes(b"tampered")
+         self.assertNotEqual(self.verify(metadata, signature, [artifact]).returncode, 0)
+ 
+-        artifact.write_bytes(b"rustdesk")
++        artifact.write_bytes(b"veestadesk")
+         data = json.loads(metadata.read_text(encoding="utf-8"))
+         data["published_at"] = "2026-05-15T00:00:00Z"
+         metadata.write_text(json.dumps(data), encoding="utf-8")
+@@ -185,9 +185,9 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+         self.assertNotEqual(self.sign(duplicate)[2].returncode, 0)
+ 
+     def test_signs_and_verifies_custom_release_identity(self):
+-        package_id = "com.example.rustdesk-custom"
++        package_id = "com.example.veestadesk-custom"
+         release_base_url = "https://updates.example.com/releases/download"
+-        artifact = self.artifact("rustdesk-custom-1.4.6-aarch64.dmg", b"dmg")
++        artifact = self.artifact("veestadesk-custom-1.4.6-aarch64.dmg", b"dmg")
+ 
+         metadata, signature, signed = self.sign(
+             [("macos", "aarch64", "dmg", artifact)],
+@@ -212,7 +212,7 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+         )
+ 
+     def test_rejects_unsafe_custom_release_policy(self):
+-        artifact = self.artifact("rustdesk-custom-1.4.6-aarch64.dmg", b"dmg")
++        artifact = self.artifact("veestadesk-custom-1.4.6-aarch64.dmg", b"dmg")
+         spec = [("macos", "aarch64", "dmg", artifact)]
+ 
+         for package_id in ("", "com.example/custom", "com.example custom"):
+diff --git a/res/update/test_macos_update_scripts.py b/res/update/test_macos_update_scripts.py
+index dce09e14d..e44fb8c99 100644
+--- a/res/update/test_macos_update_scripts.py
++++ b/res/update/test_macos_update_scripts.py
+@@ -40,8 +40,8 @@ class MacosUpdateScriptTests(unittest.TestCase):
+                     listener.listen(1)
+                     script = DAEMON_SCRIPT.split("  set sh to", 1)[0]
+                     script += f"  return {check}\nend run\n"
+-                    script = script.replace("/tmp/RustDesk-service/ipc_service", path)
+-                    script = script.replace("/tmp/RustDesk-$uid/ipc", path)
++                    script = script.replace("/tmp/VeestaDesk-service/ipc_service", path)
++                    script = script.replace("/tmp/VeestaDesk-$uid/ipc", path)
+                     command = subprocess.check_output(
+                         ["osascript", "-e", script, "test", "0", "", ""],
+                         text=True,
+@@ -75,7 +75,7 @@ class MacosUpdateScriptTests(unittest.TestCase):
+         directory = tempfile.TemporaryDirectory()
+         self.addCleanup(directory.cleanup)
+         root = Path(directory.name)
+-        bundle_id = "com.carriez.rustdesk"
++        bundle_id = "com.veesta.veestadesk"
+         cases = (
+             ("new", None, bundle_id, 0),
+             ("installed", bundle_id, bundle_id, 0),
+diff --git a/res/update/test_update_metadata_cli.py b/res/update/test_update_metadata_cli.py
+index b55fa5250..b8d8d59a8 100644
+--- a/res/update/test_update_metadata_cli.py
++++ b/res/update/test_update_metadata_cli.py
+@@ -44,7 +44,7 @@ class UpdateMetadataCliTests(unittest.TestCase):
+ 
+     def test_sign_rejects_empty_artifact(self):
+         with tempfile.TemporaryDirectory() as directory:
+-            artifact = Path(directory) / "rustdesk-1.4.6-aarch64.dmg"
++            artifact = Path(directory) / "veestadesk-1.4.6-aarch64.dmg"
+             artifact.touch()
+             result = subprocess.run(
+                 [
+@@ -54,9 +54,9 @@ class UpdateMetadataCliTests(unittest.TestCase):
+                     "--artifact", "macos", "aarch64", "dmg", str(artifact),
+                     "--version", "1.4.6",
+                     "--release-id", "v1.4.6",
+-                    "--package-id", "rustdesk",
++                    "--package-id", "veestadesk",
+                     "--release-base-url",
+-                    "https://github.com/rustdesk/rustdesk/releases/download",
++                    "https://github.com/veestadesk/veestadesk/releases/download",
+                     "--published-at", "2026-05-14T00:00:00Z",
+                     "--metadata-out", str(Path(directory) / "metadata.json"),
+                     "--signature-out", str(Path(directory) / "metadata.json.sig"),
+diff --git a/src/client.rs b/src/client.rs
+index f66099dc1..c3e6063c9 100644
+--- a/src/client.rs
++++ b/src/client.rs
+@@ -130,7 +130,16 @@ pub const SCRAP_OTHER_VERSION_OR_X11_REQUIRED: &str =
+ pub const SCRAP_XDP_PORTAL_UNAVAILABLE: &str =
+     "xdp-portal-unavailable";
+ pub const SCRAP_X11_REQUIRED: &str = "x11 expected";
+-pub const SCRAP_X11_REF_URL: &str = "https://rustdesk.com/docs/en/manual/linux/#x11-required";
++/// Documentation paths (below `hbb_common::branding::DOCS_URL`) for help links.
++pub const SCRAP_X11_REF_PATH: &str = "manual/linux/#x11-required";
++pub const LOGIN_SCREEN_REF_PATH: &str = "manual/linux/#login-screen";
++
++lazy_static::lazy_static! {
++    /// Help link for "X11 required"; empty when no documentation site is configured.
++    pub static ref SCRAP_X11_REF_URL: String = hbb_common::branding::docs_url(SCRAP_X11_REF_PATH);
++    static ref LOGIN_SCREEN_REF_URL: &'static str =
++        Box::leak(hbb_common::branding::docs_url(LOGIN_SCREEN_REF_PATH).into_boxed_str());
++}
+ 
+ #[cfg(not(target_os = "linux"))]
+ pub const AUDIO_BUFFER_MS: usize = 3000;
+@@ -476,8 +485,13 @@ impl Client {
+             crate::get_rendezvous_server(1_000).await
+         } else {
+             if other_server == PUBLIC_SERVER {
++                // "id@public" means the ID server compiled into this build
++                // (VEESTADESK_ID_SERVER). There is no upstream fallback.
++                let Some(first) = RENDEZVOUS_SERVERS.first() else {
++                    bail!("No built-in ID server is configured in this build");
++                };
+                 (
+-                    check_port(RENDEZVOUS_SERVERS[0], RENDEZVOUS_PORT),
++                    check_port(*first, RENDEZVOUS_PORT),
+                     RENDEZVOUS_SERVERS[1..]
+                         .iter()
+                         .map(|x| x.to_string())
+@@ -489,6 +503,10 @@ impl Client {
+             }
+         };
+ 
++        if rendezvous_server.trim_start_matches(':').is_empty() || rendezvous_server.starts_with(':') {
++            bail!("id-server-not-configured-error");
++        }
++
+         // Same relay gate as the v6 socket below: under any forced relay the v6 punch cannot
+         // be used, so probing v6 reachability is wasted work on every such connection.
+         if crate::get_ipv6_punch_enabled() && !interface.is_force_relay() {
+@@ -1167,7 +1185,7 @@ impl Client {
+                             .boxed();
+                             if interface.is_policy_relay() {
+                                 // Relay-only WebRTC can use only TURN, so it has no P2P advantage
+-                                // over the RustDesk relay. Take the first successful relay instead
++                                // over the Veesta Desk relay. Take the first successful relay instead
+                                 // of delaying an already-ready result for the preference window.
+                                 // Policy, not force_relay: under ws the offer is full ICE and a
+                                 // direct path is exactly what the preference window exists for.
+@@ -1545,7 +1563,7 @@ impl Client {
+         // webrtc_guard stays armed across the relay override and secure_connection below; it is
+         // disarmed only at the successful return when WebRTC is the kept transport.
+ 
+-        // Keep a WebRTC win instead of replacing it with the RustDesk relay: under relay-by-
++        // Keep a WebRTC win instead of replacing it with the Veesta Desk relay: under relay-by-
+         // policy the pc was built with Relay-only ICE (TURN configured), which already honors
+         // the relay requirement, and under ws-forced relay a direct full-ICE connection is the
+         // preferred outcome, not a violation.
+@@ -2077,7 +2095,7 @@ impl ClientClipboardHandler {
+                 if let Some(urls) = check_clipboard_files(&mut self.ctx, ClipboardSide::Client, false) {
+                     if !urls.is_empty() {
+                         #[cfg(target_os = "macos")]
+-                        if crate::clipboard::is_file_url_set_by_rustdesk(&urls) {
++                        if crate::clipboard::is_file_url_set_by_veestadesk(&urls) {
+                             return;
+                         }
+                         match clipboard::platform::unix::serv_files::sync_files(&urls) {
+@@ -2362,7 +2380,7 @@ impl AudioHandler {
+ 
+         self.simple = Some(Simple::new(
+             None,                   // Use the default server
+-            &crate::get_app_name(), // Our application’s name
++            &crate::get_app_display_name(), // Our application’s name
+             Direction::Playback,    // We want a playback stream
+             None,                   // Use the default device
+             "playback",             // Description of our stream
+@@ -4501,7 +4519,7 @@ lazy_static::lazy_static! {
+             msgtype: "error",
+             title: "Login Error",
+             text: "Login screen using Wayland is not supported",
+-            link: "https://rustdesk.com/docs/en/manual/linux/#login-screen",
++            link: *LOGIN_SCREEN_REF_URL,
+             try_again: true,
+         }), (LOGIN_MSG_NO_PASSWORD_ACCESS, LoginErrorMsgBox{
+             msgtype: "wait-remote-accept-nook",
+@@ -4553,7 +4571,7 @@ pub fn handle_login_error(
+         }
+     } else {
+         if err.contains(SCRAP_X11_REQUIRED) {
+-            interface.msgbox("error", "Login Error", err, SCRAP_X11_REF_URL);
++            interface.msgbox("error", "Login Error", err, &SCRAP_X11_REF_URL);
+         } else {
+             interface.msgbox("error", "Login Error", err, "");
+         }
+@@ -5287,7 +5305,7 @@ async fn hc_connection_(
+     mut rx: UnboundedReceiver<()>,
+     token: String,
+ ) -> ResultType<()> {
+-    let mut timer = crate::rustdesk_interval(interval(crate::TIMER_OUT));
++    let mut timer = crate::veestadesk_interval(interval(crate::TIMER_OUT));
+     let mut last_recv_msg = Instant::now();
+     let mut keep_alive = crate::DEFAULT_KEEP_ALIVE;
+ 
+diff --git a/src/client/io_loop.rs b/src/client/io_loop.rs
+index 5fb86991b..4c69bedae 100644
+--- a/src/client/io_loop.rs
++++ b/src/client/io_loop.rs
+@@ -82,7 +82,7 @@ pub struct Remote<T: InvokeUiSession> {
+     read_jobs: Vec<fs::TransferJob>,
+     write_jobs: Vec<fs::TransferJob>,
+     remove_jobs: HashMap<i32, RemoveJob>,
+-    timer: crate::RustDeskInterval,
++    timer: crate::VeestaDeskInterval,
+     last_update_jobs_status: (Instant, HashMap<i32, u64>),
+     // Set after PeerInfo for this round, not when the transport connects.
+     is_connected: bool,
+@@ -137,7 +137,7 @@ impl<T: InvokeUiSession> Remote<T> {
+             read_jobs: Vec::new(),
+             write_jobs: Vec::new(),
+             remove_jobs: Default::default(),
+-            timer: crate::rustdesk_interval(time::interval(SEC30)),
++            timer: crate::veestadesk_interval(time::interval(SEC30)),
+             last_update_jobs_status: (Instant::now(), Default::default()),
+             is_connected: false,
+             #[cfg(not(any(target_os = "android", target_os = "ios")))]
+@@ -281,7 +281,7 @@ impl<T: InvokeUiSession> Remote<T> {
+                 let mut rx_clip_client = rx_clip_client_holder.0.lock().await;
+ 
+                 let mut status_timer =
+-                    crate::rustdesk_interval(time::interval(Duration::new(1, 0)));
++                    crate::veestadesk_interval(time::interval(Duration::new(1, 0)));
+                 let mut fps_instant = Instant::now();
+ 
+                 let _keep_it = client::hc_connection(feedback, rendezvous_server, token).await;
+@@ -345,7 +345,7 @@ impl<T: InvokeUiSession> Remote<T> {
+                                 }
+                                 self.update_jobs_status();
+                             } else {
+-                                self.timer = crate::rustdesk_interval(time::interval_at(Instant::now() + SEC30, SEC30));
++                                self.timer = crate::veestadesk_interval(time::interval_at(Instant::now() + SEC30, SEC30));
+                             }
+                         }
+                         _ = status_timer.tick() => {
+@@ -970,7 +970,7 @@ impl<T: InvokeUiSession> Remote<T> {
+                             }
+                             let total_size = job.total_size();
+                             self.read_jobs.push(job);
+-                            self.timer = crate::rustdesk_interval(time::interval(MILLI1));
++                            self.timer = crate::veestadesk_interval(time::interval(MILLI1));
+                             allow_err!(
+                                 peer.send(&fs::new_receive(id, to, file_num, files, total_size))
+                                     .await
+@@ -1058,7 +1058,7 @@ impl<T: InvokeUiSession> Remote<T> {
+                             );
+                             job.is_last_job = true;
+                             self.read_jobs.push(job);
+-                            self.timer = crate::rustdesk_interval(time::interval(MILLI1));
++                            self.timer = crate::veestadesk_interval(time::interval(MILLI1));
+                         }
+                     }
+                 }
+@@ -1686,7 +1686,7 @@ impl<T: InvokeUiSession> Remote<T> {
+             self.handler.msgbox(
+                 "error",
+                 "Download new version",
+-                "upgrade_remote_rustdesk_client_to_{1.3.9}_tip",
++                "upgrade_remote_veestadesk_client_to_{1.3.9}_tip",
+                 "",
+             );
+         } else {
+diff --git a/src/client/screenshot.rs b/src/client/screenshot.rs
+index 1df1a2d16..9327c971d 100644
+--- a/src/client/screenshot.rs
++++ b/src/client/screenshot.rs
+@@ -118,9 +118,9 @@ mod tests {
+             .unwrap()
+             .as_nanos();
+         let missing_parent = std::env::temp_dir()
+-            .join(format!("rustdesk-screenshot-missing-parent-{unique}"))
++            .join(format!("veestadesk-screenshot-missing-parent-{unique}"))
+             .join("screenshot.png");
+-        let valid_path = std::env::temp_dir().join(format!("rustdesk-screenshot-{unique}.png"));
++        let valid_path = std::env::temp_dir().join(format!("veestadesk-screenshot-{unique}.png"));
+ 
+         let error = screenshot.handle_screenshot(format!("0:{}", missing_parent.display()));
+ 
+diff --git a/src/custom_server.rs b/src/custom_server.rs
+index 44e80658c..c0e90c94f 100644
+--- a/src/custom_server.rs
++++ b/src/custom_server.rs
+@@ -118,10 +118,10 @@ mod test {
+ 
+     #[test]
+     fn test_filename_license_string() {
+-        assert!(get_custom_server_from_string("rustdesk.exe").is_err());
+-        assert!(get_custom_server_from_string("rustdesk").is_err());
++        assert!(get_custom_server_from_string("veestadesk.exe").is_err());
++        assert!(get_custom_server_from_string("veestadesk").is_err());
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-host=server.example.net.exe").unwrap(),
++            get_custom_server_from_string("veestadesk-host=server.example.net.exe").unwrap(),
+             CustomServer {
+                 host: "server.example.net".to_owned(),
+                 key: "".to_owned(),
+@@ -130,7 +130,7 @@ mod test {
+             }
+         );
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-host=server.example.net,.exe").unwrap(),
++            get_custom_server_from_string("veestadesk-host=server.example.net,.exe").unwrap(),
+             CustomServer {
+                 host: "server.example.net".to_owned(),
+                 key: "".to_owned(),
+@@ -141,7 +141,7 @@ mod test {
+         // key in these tests is "foobar.,2" base64 encoded
+         assert_eq!(
+             get_custom_server_from_string(
+-                "rustdesk-host=server.example.net,api=abc,key=Zm9vYmFyLiwyCg==.exe"
++                "veestadesk-host=server.example.net,api=abc,key=Zm9vYmFyLiwyCg==.exe"
+             )
+             .unwrap(),
+             CustomServer {
+@@ -153,7 +153,7 @@ mod test {
+         );
+         assert_eq!(
+             get_custom_server_from_string(
+-                "rustdesk-host=server.example.net,key=Zm9vYmFyLiwyCg==,.exe"
++                "veestadesk-host=server.example.net,key=Zm9vYmFyLiwyCg==,.exe"
+             )
+             .unwrap(),
+             CustomServer {
+@@ -165,7 +165,7 @@ mod test {
+         );
+         assert_eq!(
+             get_custom_server_from_string(
+-                "rustdesk-host=server.example.net,key=Zm9vYmFyLiwyCg==,relay=server.example.net.exe"
++                "veestadesk-host=server.example.net,key=Zm9vYmFyLiwyCg==,relay=server.example.net.exe"
+             )
+             .unwrap(),
+             CustomServer {
+@@ -177,7 +177,7 @@ mod test {
+         );
+         assert_eq!(
+             get_custom_server_from_string(
+-                "rustdesk-Host=server.example.net,Key=Zm9vYmFyLiwyCg==,RELAY=server.example.net.exe"
++                "veestadesk-Host=server.example.net,Key=Zm9vYmFyLiwyCg==,RELAY=server.example.net.exe"
+             )
+             .unwrap(),
+             CustomServer {
+@@ -194,38 +194,38 @@ mod test {
+             relay: "".to_owned(),
+         };
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye.exe")
++            get_custom_server_from_string("veestadesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye.exe")
+                 .unwrap(), lic);
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye(1).exe")
++            get_custom_server_from_string("veestadesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye(1).exe")
+                 .unwrap(), lic);
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk--0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye(1).exe")
++            get_custom_server_from_string("veestadesk--0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye(1).exe")
+                 .unwrap(), lic);
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye (1).exe")
++            get_custom_server_from_string("veestadesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye (1).exe")
+                 .unwrap(), lic);
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye (1) (2).exe")
++            get_custom_server_from_string("veestadesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye (1) (2).exe")
+                 .unwrap(), lic);
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye--abc.exe")
++            get_custom_server_from_string("veestadesk-licensed-0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye--abc.exe")
+                 .unwrap(), lic);
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed--0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye--.exe")
++            get_custom_server_from_string("veestadesk-licensed--0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye--.exe")
+                 .unwrap(), lic);
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed---0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye--.exe")
++            get_custom_server_from_string("veestadesk-licensed---0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye--.exe")
+                 .unwrap(), lic);
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed--0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye--.exe")
++            get_custom_server_from_string("veestadesk-licensed--0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye--.exe")
+                 .unwrap(), lic);
+         // padded base64 (one '=' after reversal) is accepted, wrong padding is not
+         assert_eq!(
+-            get_custom_server_from_string("rustdesk-licensed-=0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye.exe")
++            get_custom_server_from_string("veestadesk-licensed-=0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye.exe")
+                 .unwrap(), lic);
+         assert!(
+-            get_custom_server_from_string("rustdesk-licensed-==0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye.exe")
++            get_custom_server_from_string("veestadesk-licensed-==0nI900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVjI6ISeltmIsISMuEjLx4SMiojI0N3boJye.exe")
+                 .is_err());
+         // bare string as passed to `--config`
+         assert_eq!(
+@@ -238,7 +238,7 @@ mod test {
+         // Windows passes the full exe path, and `İ` grows from 2 to 3 bytes when lowercased.
+         assert_eq!(
+             get_custom_server_from_string(
+-                r"C:\Users\İsmail\Downloads\rustdesk-host=server.example.net,key=Zm9vYmFyLiwyCg==.exe"
++                r"C:\Users\İsmail\Downloads\veestadesk-host=server.example.net,key=Zm9vYmFyLiwyCg==.exe"
+             )
+             .unwrap(),
+             CustomServer {
+diff --git a/src/hbbs_http/account.rs b/src/hbbs_http/account.rs
+index 634c95383..9a348906a 100644
+--- a/src/hbbs_http/account.rs
++++ b/src/hbbs_http/account.rs
+@@ -37,7 +37,7 @@ pub struct DeviceInfo {
+     #[serde(default)]
+     pub r#type: String,
+ 
+-    /// device name from rustdesk client,
++    /// device name from veestadesk client,
+     /// browser info(name + version) from browser
+     #[serde(default)]
+     pub name: String,
+diff --git a/src/hbbs_http/sync.rs b/src/hbbs_http/sync.rs
+index 17cb0a4d4..4668f578e 100644
+--- a/src/hbbs_http/sync.rs
++++ b/src/hbbs_http/sync.rs
+@@ -100,7 +100,7 @@ impl InfoUploaded {
+ #[cfg(not(any(target_os = "ios")))]
+ #[tokio::main(flavor = "current_thread")]
+ async fn start_hbbs_sync_async() {
+-    let mut interval = crate::rustdesk_interval(tokio::time::interval_at(
++    let mut interval = crate::veestadesk_interval(tokio::time::interval_at(
+         Instant::now() + TIME_CONN,
+         TIME_CONN,
+     ));
+diff --git a/src/manual_update.rs b/src/manual_update.rs
+index 4476ec0b2..6426634a9 100644
+--- a/src/manual_update.rs
++++ b/src/manual_update.rs
+@@ -5,8 +5,8 @@ use hbb_common::{
+ use std::{io::Read, path::Path};
+ 
+ const UPDATE_SIDECAR_MAX_BYTES: u64 = 1024 * 1024;
+-const PUBLIC_MACOS_BUNDLE_ID: &str = "com.carriez.rustdesk";
+-const MACOS_UPDATE_USAGE: &str = "Usage: --update [update.dmg --metadata rustdesk-update.json --signature rustdesk-update.json.sig]";
++const PUBLIC_MACOS_BUNDLE_ID: &str = "com.veesta.veestadesk";
++const MACOS_UPDATE_USAGE: &str = "Usage: --update [update.dmg --metadata veestadesk-update.json --signature veestadesk-update.json.sig]";
+ const LEGACY_UPDATE_WARNING: &str =
+     "legacy offline update: signed metadata not found; release hash was not verified";
+ 
+@@ -168,16 +168,16 @@ mod tests {
+         assert_eq!(
+             MacosUpdateArguments::VerifiedDmg {
+                 dmg_path: "update.dmg",
+-                metadata_path: "rustdesk-update.json",
+-                signature_path: "rustdesk-update.json.sig",
++                metadata_path: "veestadesk-update.json",
++                signature_path: "veestadesk-update.json.sig",
+             },
+             parse_macos_update_args(&args(&[
+                 "--update",
+                 "update.dmg",
+                 "--metadata",
+-                "rustdesk-update.json",
++                "veestadesk-update.json",
+                 "--signature",
+-                "rustdesk-update.json.sig",
++                "veestadesk-update.json.sig",
+             ]))
+             .unwrap()
+         );
+@@ -186,12 +186,12 @@ mod tests {
+     #[test]
+     fn resolves_public_and_custom_update_package_identity() {
+         assert_eq!(
+-            "rustdesk",
+-            expected_update_package_id(false, Some("com.carriez.rustdesk".to_owned())).unwrap()
++            "veestadesk",
++            expected_update_package_id(false, Some("com.veesta.veestadesk".to_owned())).unwrap()
+         );
+         assert_eq!(
+-            "com.example.rustdesk-custom",
+-            expected_update_package_id(true, Some("com.example.rustdesk-custom".to_owned()))
++            "com.example.veestadesk-custom",
++            expected_update_package_id(true, Some("com.example.veestadesk-custom".to_owned()))
+                 .unwrap()
+         );
+         assert_eq!(
+@@ -200,8 +200,8 @@ mod tests {
+                 .unwrap()
+         );
+         assert_eq!(
+-            "com.carriez.rustdesk",
+-            expected_update_package_id(true, Some("com.carriez.rustdesk".to_owned())).unwrap()
++            "com.veesta.veestadesk",
++            expected_update_package_id(true, Some("com.veesta.veestadesk".to_owned())).unwrap()
+         );
+         assert!(expected_update_package_id(false, None).is_err());
+         assert!(expected_update_package_id(true, None).is_err());
+diff --git a/src/rendezvous_mediator.rs b/src/rendezvous_mediator.rs
+index 1b0720193..924119010 100644
+--- a/src/rendezvous_mediator.rs
++++ b/src/rendezvous_mediator.rs
+@@ -253,7 +253,7 @@ lazy_static::lazy_static! {
+ 
+ // Single source of truth for the "awaiting deployment" backoff. The server has
+ // already told us this device is not in its db; until the operator runs
+-// `rustdesk --deploy --token <api_token>` there is no point re-running the
++// `veestadesk --deploy --token <api_token>` there is no point re-running the
+ // register path more often than DEPLOY_RETRY_INTERVAL. Gating in the timer
+ // loops (rather than only inside register_pk) also avoids the
+ // last_register_sent / fails / latency / UDP-rebind churn the loop would
+@@ -353,6 +353,11 @@ impl RendezvousMediator {
+             {
+                 let mut futs = Vec::new();
+                 let servers = Config::get_rendezvous_servers();
++                if servers.is_empty() {
++                    // Veesta Desk has no public fallback service: stay idle
++                    // until the user (or the build) provides an ID server.
++                    log::warn!("No ID server is configured; not registering. Set one in Settings > Network.");
++                }
+                 SHOULD_EXIT.store(false, Ordering::SeqCst);
+                 MANUAL_RESTARTED.store(false, Ordering::SeqCst);
+                 for host in servers.clone() {
+@@ -423,7 +428,7 @@ impl RendezvousMediator {
+             keep_alive: crate::DEFAULT_KEEP_ALIVE,
+         };
+ 
+-        let mut timer = crate::rustdesk_interval(interval(crate::TIMER_OUT));
++        let mut timer = crate::veestadesk_interval(interval(crate::TIMER_OUT));
+         const MIN_REG_TIMEOUT: i64 = 3_000;
+         const MAX_REG_TIMEOUT: i64 = 30_000;
+         let mut reg_timeout = MIN_REG_TIMEOUT;
+@@ -488,7 +493,7 @@ impl RendezvousMediator {
+                     // the whole register / fails / latency / UDP-rebind path until
+                     // DEPLOY_RETRY_INTERVAL elapses, otherwise the loop spins every
+                     // few seconds (log spam + misapplied network-recovery rebind)
+-                    // until the operator runs `rustdesk --deploy`.
++                    // until the operator runs `veestadesk --deploy`.
+                     if deploy_register_throttled().await {
+                         continue;
+                     }
+@@ -564,7 +569,7 @@ impl RendezvousMediator {
+                     }
+                     Ok(register_pk_response::Result::NOT_DEPLOYED) => {
+                         if !NEEDS_DEPLOY.load(Ordering::SeqCst) {
+-                            log::warn!("Server requires deployment. Run `rustdesk --deploy --token <api_token>` on this device.");
++                            log::warn!("Server requires deployment. Run `veestadesk --deploy --token <api_token>` on this device.");
+                         }
+                         NEEDS_DEPLOY.store(true, Ordering::SeqCst);
+                         // Clear key_confirmed so the UI reflects the truth: this device is
+@@ -646,7 +651,7 @@ impl RendezvousMediator {
+             host_prefix: Self::get_host_prefix(&host),
+             keep_alive: crate::DEFAULT_KEEP_ALIVE,
+         };
+-        let mut timer = crate::rustdesk_interval(interval(crate::TIMER_OUT));
++        let mut timer = crate::veestadesk_interval(interval(crate::TIMER_OUT));
+         let mut last_register_sent: Option<Instant> = None;
+         let mut last_recv_msg = Instant::now();
+         // we won't support connecting to multiple rendzvous servers any more, so we can use a global variable here.
+@@ -1299,7 +1304,7 @@ impl RendezvousMediator {
+         // Throttle register_pk when the device is awaiting deployment: server
+         // already told us we're not in its db; sending more often than every
+         // DEPLOY_RETRY_INTERVAL ms is wasted traffic until the operator runs
+-        // `rustdesk --deploy --token <api_token>`.
++        // `veestadesk --deploy --token <api_token>`.
+         if NEEDS_DEPLOY.load(Ordering::SeqCst) {
+             let mut last = LAST_NOT_DEPLOYED_REGISTER.lock().await;
+             if let Some(t) = *last {
+@@ -1377,6 +1382,9 @@ impl RendezvousMediator {
+         if relay_server.is_empty() {
+             relay_server = provided_by_rendezvous_server;
+         }
++        if relay_server.is_empty() {
++            relay_server = crate::common::builtin_relay_server();
++        }
+         if relay_server.is_empty() {
+             relay_server = crate::increase_port(&self.host, 1);
+         }
+diff --git a/src/update_hash.rs b/src/update_hash.rs
+index 5a672e6c8..ecced17c0 100644
+--- a/src/update_hash.rs
++++ b/src/update_hash.rs
+@@ -70,17 +70,17 @@ mod tests {
+     use super::*;
+     use std::io::Cursor;
+ 
+-    const RUSTDESK_SHA256: &str =
++    const VEESTADESK_SHA256: &str =
+         "304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed";
+ 
+     #[test]
+     fn verifies_and_rejects_sha256() {
+-        let mut reader = Cursor::new(b"rustdesk".to_vec());
++        let mut reader = Cursor::new(b"veestadesk".to_vec());
+         reader.set_position(reader.get_ref().len() as u64);
+ 
+         verify_sha256_reader(
+             &mut reader,
+-            &format!("  {}  ", RUSTDESK_SHA256.to_uppercase()),
++            &format!("  {}  ", VEESTADESK_SHA256.to_uppercase()),
+         )
+         .unwrap();
+ 
+diff --git a/src/update_metadata.rs b/src/update_metadata.rs
+index 7dd275fba..f2375f4a6 100644
+--- a/src/update_metadata.rs
++++ b/src/update_metadata.rs
+@@ -20,21 +20,51 @@ use artifact::{validate_artifact, validate_artifact_file_name, ArtifactUrlPolicy
+ #[cfg(target_os = "macos")]
+ pub(crate) use offline::{verify_offline_update_metadata, OfflineUpdateMetadataRequirements};
+ 
+-const UPDATE_METADATA_SIGNATURE_CONTEXT: &[u8] = b"RustDesk update metadata v1\n";
+-const UPDATE_APP: &str = "rustdesk";
+-pub(crate) const PUBLIC_UPDATE_PACKAGE_ID: &str = "rustdesk";
++const UPDATE_METADATA_SIGNATURE_CONTEXT: &[u8] = b"Veesta Desk update metadata v1\n";
++const UPDATE_APP: &str = "veestadesk";
++pub(crate) const PUBLIC_UPDATE_PACKAGE_ID: &str = "veestadesk";
+ const METADATA_SCHEMA_VERSION: u32 = 1;
+ const SIGNATURE_SCHEMA_VERSION: u32 = 1;
+ const SIGNATURE_ALGORITHM: &str = "ed25519";
+ 
+-const TRUSTED_UPDATE_KEYS: &[TrustedUpdateKey] = &[TrustedUpdateKey {
+-    key_id: "2026-ed25519-main",
+-    algorithm: SIGNATURE_ALGORITHM,
+-    public_key: [
+-        52, 214, 32, 65, 191, 134, 137, 75, 157, 74, 67, 221, 150, 161, 118, 215, 218, 35, 236,
+-        156, 127, 120, 133, 156, 197, 141, 37, 22, 47, 106, 181, 177,
+-    ],
+-}];
++// Keys trusted to sign update metadata.
++//
++// The upstream project's release key is deliberately NOT trusted: Veesta Desk
++// must never install upstream-signed binaries. The list is empty unless the
++// build supplies the Veesta Desk release key:
++//   VEESTADESK_UPDATE_PUBLIC_KEY  base64 of the 32-byte Ed25519 public key
++//   VEESTADESK_UPDATE_KEY_ID      key id written into the signature sidecar
++// With an empty list every signature check fails, i.e. self-update is off.
++lazy_static::lazy_static! {
++    static ref TRUSTED_UPDATE_KEYS: Vec<TrustedUpdateKey> = load_trusted_update_keys(
++        option_env!("VEESTADESK_UPDATE_KEY_ID"),
++        option_env!("VEESTADESK_UPDATE_PUBLIC_KEY"),
++    );
++}
++
++fn load_trusted_update_keys(
++    key_id: Option<&'static str>,
++    public_key_b64: Option<&'static str>,
++) -> Vec<TrustedUpdateKey> {
++    use hbb_common::base64::{engine::general_purpose::STANDARD, Engine as _};
++    let (Some(key_id), Some(public_key_b64)) = (key_id, public_key_b64) else {
++        return Vec::new();
++    };
++    let Ok(bytes) = STANDARD.decode(public_key_b64.trim()) else {
++        return Vec::new();
++    };
++    let Ok(public_key) = <[u8; 32]>::try_from(bytes.as_slice()) else {
++        return Vec::new();
++    };
++    if key_id.trim().is_empty() {
++        return Vec::new();
++    }
++    vec![TrustedUpdateKey {
++        key_id,
++        algorithm: SIGNATURE_ALGORITHM,
++        public_key,
++    }]
++}
+ 
+ #[derive(Deserialize)]
+ struct UpdateMetadata {
+@@ -164,7 +194,7 @@ pub(crate) fn verify_update_metadata(
+             requirements: metadata_requirements,
+             expected_package_id: PUBLIC_UPDATE_PACKAGE_ID,
+             artifact_url_policy,
+-            trusted_keys: TRUSTED_UPDATE_KEYS,
++            trusted_keys: TRUSTED_UPDATE_KEYS.as_slice(),
+         },
+     )
+ }
+diff --git a/src/update_metadata/offline.rs b/src/update_metadata/offline.rs
+index 3177f082a..bf32685c9 100644
+--- a/src/update_metadata/offline.rs
++++ b/src/update_metadata/offline.rs
+@@ -65,7 +65,7 @@ pub(crate) fn verify_offline_update_metadata(
+         signature_bytes,
+         OfflineVerificationOptions {
+             requirements,
+-            trusted_keys: super::TRUSTED_UPDATE_KEYS,
++            trusted_keys: super::TRUSTED_UPDATE_KEYS.as_slice(),
+         },
+     )
+ }
+diff --git a/src/update_metadata/offline_tests.rs b/src/update_metadata/offline_tests.rs
+index 38555e69a..82a29015b 100644
+--- a/src/update_metadata/offline_tests.rs
++++ b/src/update_metadata/offline_tests.rs
+@@ -29,43 +29,43 @@ fn verify_offline_for_package(
+ 
+ #[test]
+ fn offline_metadata_requires_the_expected_package_identity() {
+-    const CUSTOM_PACKAGE_ID: &str = "com.example.rustdesk-custom";
++    const CUSTOM_PACKAGE_ID: &str = "com.example.veestadesk-custom";
+     let mut custom_metadata = metadata();
+     custom_metadata["package_id"] = json!(CUSTOM_PACKAGE_ID);
+     let fixture = sign_fixture(custom_metadata, KEY_ID);
+ 
+     assert!(
+-        verify_offline_for_package(&fixture, "rustdesk-1.4.6-x86_64.exe", CUSTOM_PACKAGE_ID)
++        verify_offline_for_package(&fixture, "veestadesk-1.4.6-x86_64.exe", CUSTOM_PACKAGE_ID)
+             .is_ok()
+     );
+-    assert!(verify_offline(&fixture, "rustdesk-1.4.6-x86_64.exe").is_err());
++    assert!(verify_offline(&fixture, "veestadesk-1.4.6-x86_64.exe").is_err());
+ }
+ 
+ #[test]
+ fn accepts_signed_offline_artifact_from_custom_https_release() {
+     let mut custom_metadata = metadata();
+     custom_metadata["artifacts"][0]["url"] =
+-        json!("https://updates.example.com/releases/v1.4.6/rustdesk-1.4.6-x86_64.exe");
++        json!("https://updates.example.com/releases/v1.4.6/veestadesk-1.4.6-x86_64.exe");
+     let fixture = sign_fixture(custom_metadata, KEY_ID);
+ 
+-    let artifact = verify_offline(&fixture, "rustdesk-1.4.6-x86_64.exe")
++    let artifact = verify_offline(&fixture, "veestadesk-1.4.6-x86_64.exe")
+         .expect("verified custom HTTPS artifact");
+ 
+-    assert_eq!("rustdesk-1.4.6-x86_64.exe", artifact.file_name);
++    assert_eq!("veestadesk-1.4.6-x86_64.exe", artifact.file_name);
+ }
+ 
+ #[test]
+ fn rejects_signed_offline_artifact_from_unsafe_url() {
+     for url in [
+-        "http://updates.example.com/rustdesk-1.4.6-x86_64.exe",
+-        "https://user@updates.example.com/rustdesk-1.4.6-x86_64.exe",
++        "http://updates.example.com/veestadesk-1.4.6-x86_64.exe",
++        "https://user@updates.example.com/veestadesk-1.4.6-x86_64.exe",
+     ] {
+         let mut invalid_metadata = metadata();
+         invalid_metadata["artifacts"][0]["url"] = json!(url);
+         let fixture = sign_fixture(invalid_metadata, KEY_ID);
+ 
+         assert!(
+-            verify_offline(&fixture, "rustdesk-1.4.6-x86_64.exe").is_err(),
++            verify_offline(&fixture, "veestadesk-1.4.6-x86_64.exe").is_err(),
+             "{url}"
+         );
+     }
+@@ -79,7 +79,7 @@ fn rejects_offline_artifact_name_or_release_mismatch() {
+     invalid_metadata["version"] = json!("1.4.7");
+     assert!(verify_offline(
+         &sign_fixture(invalid_metadata, KEY_ID),
+-        "rustdesk-1.4.6-x86_64.exe"
++        "veestadesk-1.4.6-x86_64.exe"
+     )
+     .is_err());
+ }
+diff --git a/src/update_metadata_tests.rs b/src/update_metadata_tests.rs
+index dca28f334..9860fdf37 100644
+--- a/src/update_metadata_tests.rs
++++ b/src/update_metadata_tests.rs
+@@ -16,11 +16,11 @@ struct Fixture {
+ }
+ 
+ fn artifact() -> Value {
+-    json!({"platform":"windows","arch":"x86_64","format":"exe","url":"https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/rustdesk-1.4.6-x86_64.exe","file_name":"rustdesk-1.4.6-x86_64.exe","size":123456,"sha256":SHA256})
++    json!({"platform":"windows","arch":"x86_64","format":"exe","url":"https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/veestadesk-1.4.6-x86_64.exe","file_name":"veestadesk-1.4.6-x86_64.exe","size":123456,"sha256":SHA256})
+ }
+ 
+ fn metadata() -> Value {
+-    json!({"schema_version":1,"app":"rustdesk","package_id":"rustdesk","version":"1.4.6","release_id":"v1.4.6","published_at":"2026-05-14T00:00:00Z","signature_key_id":KEY_ID,"artifacts":[artifact()]})
++    json!({"schema_version":1,"app":"veestadesk","package_id":"veestadesk","version":"1.4.6","release_id":"v1.4.6","published_at":"2026-05-14T00:00:00Z","signature_key_id":KEY_ID,"artifacts":[artifact()]})
+ }
+ 
+ fn set_value(metadata: &mut Value, key: &str, value: Value, artifact_field: bool) {
+@@ -86,7 +86,7 @@ fn verify_with_query(
+             requirements: requirements(*query),
+             expected_package_id: PUBLIC_UPDATE_PACKAGE_ID,
+             artifact_url_policy: ArtifactUrlPolicy::ExactPrefix(
+-                "https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/",
++                "https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/",
+             ),
+             trusted_keys: &trusted_keys,
+         },
+@@ -100,7 +100,7 @@ fn verify(fixture: &Fixture) -> ResultType<VerifiedUpdateArtifact> {
+ #[test]
+ fn accepts_valid_metadata_and_signature() {
+     let artifact = verify(&valid_fixture()).expect("verified artifact");
+-    assert_eq!("rustdesk-1.4.6-x86_64.exe", artifact.file_name);
++    assert_eq!("veestadesk-1.4.6-x86_64.exe", artifact.file_name);
+     assert_eq!(123456, artifact.size);
+     assert_eq!(SHA256, artifact.sha256);
+     assert_eq!("1.4.6", artifact.version);
+@@ -135,8 +135,8 @@ fn rejects_schema_policy_artifact_and_url_mismatches() {
+         ("package_id", json!("custom"), false), ("signature_key_id", json!("different-key"), false),
+         ("arch", json!("x86"), true),
+         ("sha256", json!("not-a-sha256"), true),
+-        ("url", json!("https://github.com/rustdesk/rustdesk/releases/download/v1.4.7/rustdesk-1.4.6-x86_64.exe"), true),
+-        ("url", json!("https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/other.exe"), true),
++        ("url", json!("https://github.com/veestadesk/veestadesk/releases/download/v1.4.7/veestadesk-1.4.6-x86_64.exe"), true),
++        ("url", json!("https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/other.exe"), true),
+     ];
+     for (key, value, artifact_field) in cases {
+         let mut metadata = metadata();
+@@ -149,18 +149,18 @@ fn rejects_schema_policy_artifact_and_url_mismatches() {
+ fn rejects_artifact_file_name_path_components() {
+     for file_name in [
+         "",
+-        "nested/rustdesk.exe",
+-        r"nested\rustdesk.exe",
++        "nested/veestadesk.exe",
++        r"nested\veestadesk.exe",
+         "..",
+-        "rust desk.exe",
+-        "rustdesk*.exe",
+-        "rustdesk\n.exe",
++        "veesta desk.exe",
++        "veestadesk*.exe",
++        "veestadesk\n.exe",
+         "rüstdesk.exe",
+     ] {
+         let mut invalid_metadata = metadata();
+         invalid_metadata["artifacts"][0]["file_name"] = json!(file_name);
+         invalid_metadata["artifacts"][0]["url"] = json!(format!(
+-            "https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/{file_name}"
++            "https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/{file_name}"
+         ));
+         let fixture = sign_fixture(invalid_metadata, KEY_ID);
+ 
+@@ -175,7 +175,7 @@ fn rejects_artifact_file_name_path_components() {
+ #[test]
+ fn verifies_metadata_generated_by_python_release_script_fixture() {
+     const PYTHON_KEY_ID: &str = "python-test-ed25519-main";
+-    let metadata = br#"{"schema_version":1,"app":"rustdesk","package_id":"rustdesk","version":"1.4.6","release_id":"v1.4.6","published_at":"2026-05-14T00:00:00Z","signature_key_id":"python-test-ed25519-main","artifacts":[{"platform":"windows","arch":"x86_64","format":"exe","url":"https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/rustdesk-1.4.6-x86_64.exe","file_name":"rustdesk-1.4.6-x86_64.exe","size":8,"sha256":"304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed"}]}"#;
++    let metadata = br#"{"schema_version":1,"app":"veestadesk","package_id":"veestadesk","version":"1.4.6","release_id":"v1.4.6","published_at":"2026-05-14T00:00:00Z","signature_key_id":"python-test-ed25519-main","artifacts":[{"platform":"windows","arch":"x86_64","format":"exe","url":"https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/veestadesk-1.4.6-x86_64.exe","file_name":"veestadesk-1.4.6-x86_64.exe","size":8,"sha256":"304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed"}]}"#;
+     let signature = br#"{"schema_version":1,"algorithm":"ed25519","key_id":"python-test-ed25519-main","signature":"ZMcod9VNaEGTYK0gIfGmMQ44HAvrYAkYDyIL9JTKjzUH+hVFYs8KpvnGSlteAHwqiJuJDdiKBVCPEdtcRRAJCA=="}"#;
+     let trusted_key = TrustedUpdateKey {
+         key_id: PYTHON_KEY_ID,
+@@ -194,14 +194,14 @@ fn verifies_metadata_generated_by_python_release_script_fixture() {
+             requirements: requirements(query()),
+             expected_package_id: PUBLIC_UPDATE_PACKAGE_ID,
+             artifact_url_policy: ArtifactUrlPolicy::ExactPrefix(
+-                "https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/",
++                "https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/",
+             ),
+             trusted_keys: &trusted_keys,
+         },
+     )
+     .expect("Python-generated update metadata verifies");
+ 
+-    assert_eq!("rustdesk-1.4.6-x86_64.exe", artifact.file_name);
++    assert_eq!("veestadesk-1.4.6-x86_64.exe", artifact.file_name);
+ }
+ 
+ #[path = "update_metadata/offline_tests.rs"]
+diff --git a/src/updater.rs b/src/updater.rs
+index 533743928..d7b482024 100644
+--- a/src/updater.rs
++++ b/src/updater.rs
+@@ -38,7 +38,7 @@ struct MacUpdateLock {
+ 
+ #[cfg(target_os = "macos")]
+ fn acquire_mac_update_lock() -> ResultType<MacUpdateLock> {
+-    let path = std::path::PathBuf::from("/var/run/rustdesk-update.lock");
++    let path = std::path::PathBuf::from("/var/run/veestadesk-update.lock");
+     let handle = std::fs::OpenOptions::new()
+         .read(true)
+         .write(true)
+@@ -435,7 +435,7 @@ async fn query_no_active_conns_ipc() -> ResultType<bool> {
+ 
+ #[cfg(target_os = "macos")]
+ fn wait_for_failed_update_retry() {
+-    const FAILURE_MARKER: &str = "/var/root/.rustdeskupdate_failed";
++    const FAILURE_MARKER: &str = "/var/root/.veestadeskupdate_failed";
+     let marker = std::path::Path::new(FAILURE_MARKER);
+     if !marker.exists() {
+         return;
+@@ -473,7 +473,7 @@ fn wait_for_failed_update_retry() {
+ #[cfg(target_os = "macos")]
+ pub fn start_auto_update_macos() {
+     let spawn_result = std::thread::Builder::new()
+-        .name("rustdesk-auto-update".to_owned())
++        .name("veestadesk-auto-update".to_owned())
+         .spawn(|| {
+             log::info!("[root-update] Auto-update scheduler thread started.");
+             std::thread::sleep(INITIAL_CHECK_DELAY);
+@@ -531,8 +531,8 @@ pub fn check_update_as_root() -> ResultType<bool> {
+         for entry in entries.flatten() {
+             let name = entry.file_name();
+             let name_str = name.to_string_lossy();
+-            if name_str.starts_with(".rustdeskupdate-root-")
+-                || name_str.starts_with(".rustdeskdownload-")
++            if name_str.starts_with(".veestadeskupdate-root-")
++                || name_str.starts_with(".veestadeskdownload-")
+             {
+                 let path = entry.path();
+                 let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+@@ -581,7 +581,7 @@ pub fn check_update_as_root() -> ResultType<bool> {
+     // Use mktemp so a local user cannot pre-create a predictable path and
+     // permanently deny updates for a reused service PID.
+     let private_tmp_output = std::process::Command::new("/usr/bin/mktemp")
+-        .args(["-d", "/tmp/.rustdeskdownload-XXXXXX"])
++        .args(["-d", "/tmp/.veestadeskdownload-XXXXXX"])
+         .output()?;
+     if !private_tmp_output.status.success() {
+         bail!(
+diff --git a/src/updater/artifact.rs b/src/updater/artifact.rs
+index 39a8245f5..7f6b1831b 100644
+--- a/src/updater/artifact.rs
++++ b/src/updater/artifact.rs
+@@ -106,9 +106,12 @@ pub(super) fn verified_update_artifact_from_release_page_url(
+ ) -> ResultType<VerifiedUpdateArtifact> {
+     let release_id = release_id_from_update_url(update_url)?;
+     let display_version = display_version_from_release_id(&release_id)?;
++    let Some((owner, repo)) = crate::common::update_release_repo() else {
++        hbb_common::bail!("No release repository is configured for this build");
++    };
+     let expected_artifact_url_prefix =
+-        format!("https://github.com/rustdesk/rustdesk/releases/download/{release_id}/");
+-    let metadata_url = format!("{expected_artifact_url_prefix}rustdesk-update.json");
++        format!("https://github.com/{owner}/{repo}/releases/download/{release_id}/");
++    let metadata_url = format!("{expected_artifact_url_prefix}veestadesk-update.json");
+     let signature_url = format!("{metadata_url}.sig");
+     let metadata_bytes = fetch_update_sidecar_bytes(&metadata_url)?;
+     let signature_bytes = fetch_update_sidecar_bytes(&signature_url)?;
+@@ -169,6 +172,7 @@ pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
+         return None;
+     }
+ 
++    let (expected_owner, expected_repo) = crate::common::update_release_repo()?;
+     let mut segments = parsed.path_segments()?;
+     let owner = segments.next()?;
+     let repo = segments.next()?;
+@@ -177,8 +181,8 @@ pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
+     let tag = segments.next()?;
+     let filename = segments.next()?;
+ 
+-    if owner != "rustdesk"
+-        || repo != "rustdesk"
++    if owner != expected_owner
++        || repo != expected_repo
+         || releases != "releases"
+         || download != "download"
+         || tag.is_empty()
+@@ -214,29 +218,29 @@ mod tests {
+     #[test]
+     fn update_download_file_accepts_expected_github_asset_urls() {
+         let file = get_update_download_file_from_url(
+-            "https://github.com/rustdesk/rustdesk/releases/download/1.4.0/rustdesk-1.4.0-x86_64.dmg",
++            "https://github.com/veestadesk/veestadesk/releases/download/1.4.0/veestadesk-1.4.0-x86_64.dmg",
+         )
+         .expect("valid GitHub release asset URL");
+ 
+         assert_eq!(
+             file.file_name().and_then(|name| name.to_str()),
+-            Some("rustdesk-1.4.0-x86_64.dmg")
++            Some("veestadesk-1.4.0-x86_64.dmg")
+         );
+     }
+ 
+     #[test]
+     fn update_download_file_rejects_untrusted_or_malformed_urls() {
+         for url in [
+-            "http://github.com/rustdesk/rustdesk/releases/download/1/rustdesk.exe",
++            "http://github.com/veestadesk/veestadesk/releases/download/1/veestadesk.exe",
+             "https://example.com/rustdesk.exe",
+-            "https://github.com/other/project/releases/download/1/rustdesk.exe",
+-            "https://github.com/rustdesk/rustdesk/releases/download/1/",
+-            "https://github.com/rustdesk/rustdesk/releases/download/1/nested/rustdesk.exe",
+-            "https://github.com/rustdesk/rustdesk/releases/download/1/C:rustdesk.exe",
+-            "https://user@github.com/rustdesk/rustdesk/releases/download/1/rustdesk.exe",
+-            "https://github.com:443/rustdesk/rustdesk/releases/download/1/rustdesk.exe",
+-            "https://github.com/rustdesk/rustdesk/releases/download/1/rustdesk.exe?download=1",
+-            "https://github.com/rustdesk/rustdesk/releases/download/1/rustdesk.exe#download",
++            "https://github.com/other/project/releases/download/1/veestadesk.exe",
++            "https://github.com/veestadesk/veestadesk/releases/download/1/",
++            "https://github.com/veestadesk/veestadesk/releases/download/1/nested/veestadesk.exe",
++            "https://github.com/veestadesk/veestadesk/releases/download/1/C:veestadesk.exe",
++            "https://user@github.com/veestadesk/veestadesk/releases/download/1/veestadesk.exe",
++            "https://github.com:443/veestadesk/veestadesk/releases/download/1/veestadesk.exe",
++            "https://github.com/veestadesk/veestadesk/releases/download/1/veestadesk.exe?download=1",
++            "https://github.com/veestadesk/veestadesk/releases/download/1/veestadesk.exe#download",
+             "not a url",
+         ] {
+             assert!(get_update_download_file_from_url(url).is_none(), "{url}");
+diff --git a/src/updater/download/tests.rs b/src/updater/download/tests.rs
+index 599164b0e..01cd3f187 100644
+--- a/src/updater/download/tests.rs
++++ b/src/updater/download/tests.rs
+@@ -3,15 +3,15 @@ use super::*;
+ #[test]
+ fn copy_and_verify_update_artifact_hashes_open_file_handle() {
+     let test_dir = std::env::temp_dir().join(format!(
+-        "rustdesk-updater-open-handle-sha256-test-{}",
++        "veestadesk-updater-open-handle-sha256-test-{}",
+         std::process::id()
+     ));
+     let _ = std::fs::remove_dir_all(&test_dir);
+     std::fs::create_dir_all(&test_dir).unwrap();
+-    let final_path = test_dir.join("rustdesk-update.exe");
++    let final_path = test_dir.join("veestadesk-update.exe");
+     let (mut file, _) = create_download_temp_file(&final_path).unwrap();
+     let display_path = test_dir.join("path-must-not-be-opened.download");
+-    let mut data: &[u8] = b"rustdesk";
++    let mut data: &[u8] = b"veestadesk";
+ 
+     let result = copy_and_verify_update_artifact(
+         &mut file,
+@@ -35,12 +35,12 @@ fn copy_and_verify_update_artifact_hashes_open_file_handle() {
+ #[test]
+ fn verified_download_replaces_symlink_without_touching_target() {
+     let test_dir = std::env::temp_dir().join(format!(
+-        "rustdesk-updater-symlink-test-{}",
++        "veestadesk-updater-symlink-test-{}",
+         std::process::id()
+     ));
+     let _ = std::fs::remove_dir_all(&test_dir);
+     std::fs::create_dir_all(&test_dir).unwrap();
+-    let final_path = test_dir.join("rustdesk-update.exe");
++    let final_path = test_dir.join("veestadesk-update.exe");
+     let victim_path = test_dir.join("victim");
+     std::fs::write(&victim_path, b"victim").unwrap();
+     std::os::unix::fs::symlink(&victim_path, &final_path).unwrap();
+-- 
+2.43.0
+

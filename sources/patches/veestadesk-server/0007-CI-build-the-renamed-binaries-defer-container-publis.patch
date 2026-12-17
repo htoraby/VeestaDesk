@@ -1,0 +1,140 @@
+From 53b3ed7415773f39cb648d85a9a0369bfbcdd9c9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 23:07:22 +0000
+Subject: [PATCH 7/8] CI: build the renamed binaries, defer container
+ publishing
+
+Artifact paths use veestadesk-hbbs / veestadesk-hbbr / veestadesk-utils.
+The Docker Hub and GHCR jobs are switched off (container deployment is
+deferred; they still name the upstream images). Draft releases are created
+only for version tags.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ .github/workflows/build.yaml | 42 ++++++++++++++++++++++++++++++------
+ 1 file changed, 36 insertions(+), 6 deletions(-)
+
+diff --git a/.github/workflows/build.yaml b/.github/workflows/build.yaml
+index 307a73a..e492b48 100644
+--- a/.github/workflows/build.yaml
++++ b/.github/workflows/build.yaml
+@@ -1,11 +1,19 @@
+ name: build
+ 
+-# ------------- NOTE
+-# please setup some secrets before running this workflow:
++# ------------- NOTE (Veesta Desk)
++# Container publishing is deferred: the docker, docker-manifest, docker-classic
++# and docker-manifest-classic jobs are switched off with `if: false`. They still
++# push to the upstream GHCR image names (ghcr.io/rustdesk/...) and to Docker Hub
++# images named by secrets that do not exist here; fix both before re-enabling.
++# For them, these secrets would be needed:
+ # DOCKER_IMAGE should be the target image name on docker hub (e.g. "veestadesk/veestadesk-server-s6" )
+ # DOCKER_IMAGE_CLASSIC should be the target image name on docker hub for the old build (e.g. "veestadesk/veestadesk-server" )
+ # DOCKER_HUB_USERNAME is the username you normally use to login at https://hub.docker.com/
+ # DOCKER_HUB_PASSWORD is a token you should create under "account settings / security" with read/write access
++#
++# The binary (Linux musl, Windows) and .deb jobs stay active and always upload
++# workflow artifacts. GitHub releases are only created as DRAFTS and only when a
++# version tag is pushed (never on a manual run).
+ 
+ permissions:
+   contents: read
+@@ -75,8 +83,8 @@ jobs:
+         with:
+           name: binaries-linux-${{ matrix.job.name }}
+           path: |
+-            target/${{ matrix.job.target }}/release/hbbr
+-            target/${{ matrix.job.target }}/release/hbbs
++            target/${{ matrix.job.target }}/release/veestadesk-hbbr
++            target/${{ matrix.job.target }}/release/veestadesk-hbbs
+             target/${{ matrix.job.target }}/release/veestadesk-utils
+           if-no-files-found: error
+ 
+@@ -142,6 +150,10 @@ jobs:
+           rustup default nightly
+           cargo build --release
+           xcopy /y ..\target\x86_64-pc-windows-msvc\release\*.exe setup\bin\
++          # setup.nsi and the GUI expect exactly these names in setup\bin
++          foreach ($exe in 'veestadesk-hbbs.exe', 'veestadesk-hbbr.exe') {
++            if (-not (Test-Path "setup\bin\$exe")) { throw "setup\bin\$exe is missing" }
++          }
+           xcopy /y target\release\*.exe setup\
+           mkdir setup\logs
+           makensis /V1 setup.nsi
+@@ -165,8 +177,8 @@ jobs:
+         with:
+           name: binaries-windows-x86_64
+           path: |
+-            ui\SignOutput\hbbr.exe
+-            ui\SignOutput\hbbs.exe
++            ui\SignOutput\veestadesk-hbbr.exe
++            ui\SignOutput\veestadesk-hbbs.exe
+             ui\SignOutput\veestadesk-utils.exe
+             ui\SignOutput\VeestaDeskServer.Setup.exe
+           if-no-files-found: error
+@@ -175,6 +187,8 @@ jobs:
+   release:
+ 
+     name: Github release
++    # Draft release, and only for a pushed version tag (not on manual runs).
++    if: startsWith(github.ref, 'refs/tags/')
+     needs: 
+       - build
+       - build-win
+@@ -216,6 +230,8 @@ jobs:
+   # docker build and push of single-arch images
+   docker:
+ 
++    # Container publishing is deferred (see the note at the top).
++    if: false
+     name: Docker push - ${{ matrix.job.name }}
+     needs: build
+     runs-on: ubuntu-22.04
+@@ -300,6 +316,8 @@ jobs:
+   # docker build and push of multiarch images
+   docker-manifest:
+ 
++    # Container publishing is deferred (see the note at the top).
++    if: false
+     name: Docker manifest
+     needs: docker
+     runs-on: ubuntu-22.04
+@@ -385,6 +403,8 @@ jobs:
+   # docker build and push of single-arch images
+   docker-classic:
+ 
++    # Container publishing is deferred (see the note at the top).
++    if: false
+     name: Docker push - ${{ matrix.job.name }}
+     needs: build
+     runs-on: ubuntu-22.04
+@@ -466,6 +486,8 @@ jobs:
+   # docker build and push of multiarch images
+   docker-manifest-classic:
+ 
++    # Container publishing is deferred (see the note at the top).
++    if: false
+     name: Docker manifest
+     needs: docker
+     runs-on: ubuntu-22.04
+@@ -592,7 +614,15 @@ jobs:
+           cd debian-build/${{ matrix.job.name }}/
+           debuild -i -us -uc -b -a${{ matrix.job.debian_platform }}
+ 
++      - name: Publish .deb artifacts
++        uses: actions/upload-artifact@v4
++        with:
++          name: deb-${{ matrix.job.name }}
++          path: debian-build/*.deb
++          if-no-files-found: error
++
+       - name: Create Release
++        if: startsWith(github.ref, 'refs/tags/')
+         uses: softprops/action-gh-release@v1
+         with:
+           draft: true
+-- 
+2.43.0
+

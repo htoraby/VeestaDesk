@@ -1,0 +1,345 @@
+From 3caba3ad95acda545f815797ed4393b1937688cc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:41:41 +0000
+Subject: [PATCH 09/14] Replace the README and update developer notes for
+ Veesta Desk
+
+The README states that Veesta Desk is a modified version of RustDesk and
+documents what differs. docs/ keeps the upstream documentation verbatim.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ AGENTS.md |  12 +--
+ README.md | 267 ++++++++++++++++++------------------------------------
+ 2 files changed, 96 insertions(+), 183 deletions(-)
+
+diff --git a/AGENTS.md b/AGENTS.md
+index 924c802e0..6fc0ea491 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -1,4 +1,4 @@
+-# RustDesk Guide
++# Veesta Desk Guide
+ 
+ ## Project Layout
+ 
+@@ -16,7 +16,7 @@
+ * `libs/base/src/config/keys.rs` the single import path for all options
+ 
+ ### Key Components
+-- **Remote Desktop Protocol**: Custom protocol implemented in `src/rendezvous_mediator.rs` for communicating with rustdesk-server
++- **Remote Desktop Protocol**: Custom protocol implemented in `src/rendezvous_mediator.rs` for communicating with veestadesk-server
+ - **Screen Capture**: Platform-specific screen capture in `libs/scrap/`
+ - **Input Handling**: Cross-platform input simulation in `libs/enigo/`
+ - **Audio/Video Services**: Real-time audio/video streaming in `src/server/`
+@@ -82,9 +82,9 @@ workspace member. `base::config::keys` re-exports the handful of keys
+ 
+ ## Android JNI
+ 
+-* Custom clients move the Kotlin classes out of `com.carriez.flutter_hbb` into their own package; only the `ffi` package keeps its name. A `Java_com_carriez_flutter_1hbb_*` export therefore does not link there and the app crashes with `UnsatisfiedLinkError`.
++* Custom clients move the Kotlin classes out of `com.veesta.veestadesk` into their own package; only the `ffi` package keeps its name. A `Java_com_veesta_veestadesk_*` export therefore does not link there and the app crashes with `UnsatisfiedLinkError`.
+ * Declare every `external fun` in `ffi.FFI` (`flutter/android/app/src/main/kotlin/ffi.kt`) and export it from Rust as `Java_ffi_FFI_*`. A class elsewhere that needs one calls it through `FFI`.
+-* From Rust, reach app classes only through objects Kotlin passed in (`call_method` on a `GlobalRef`), never by a class name such as `find_class("com/carriez/...")`. Mark each Kotlin method Rust calls this way `@Keep`, or R8 renames it in release builds and the call fails with `NoSuchMethodError`.
++* From Rust, reach app classes only through objects Kotlin passed in (`call_method` on a `GlobalRef`), never by a class name such as `find_class("com/veesta/...")`. Mark each Kotlin method Rust calls this way `@Keep`, or R8 renames it in release builds and the call fails with `NoSuchMethodError`.
+ 
+ ## Web (Flutter Web) Architecture
+ 
+@@ -202,7 +202,7 @@ A refactor added to cover a corner case rarely converges. Each new counter, time
+ * A missing local Windows, macOS or Linux machine is no reason to skip an end-to-end test, to call it unverifiable, or to hand it back to the author. Run it on a GitHub-hosted Actions runner (`windows-2022`, `windows-11-arm`, `macos-latest`, `ubuntu-24.04`).
+ * Use a workflow that runs on `push` to a throwaway branch, in this repository if you can push to it, otherwise on your fork. `workflow_dispatch` only starts a workflow that already exists on the default branch. Delete the branch when the test is done.
+ * Test the build under review: the PR's CI artifact when there is one, otherwise a build made in the workflow. Record the commit, runner image and result in the PR.
+-* A peer needs no rendezvous server. Before its first start, write `RustDesk.toml` (`password`) and the `RustDesk2.toml` options `direct-server = 'Y'` and `custom-rendezvous-server = '127.0.0.1'`, so it does not register on the public server. Then connect a controller on the same runner to `127.0.0.1:21118`: a second RustDesk with `--connect 127.0.0.1:21118 --password <pw>`, or a small protocol client.
++* A peer needs no rendezvous server. Before its first start, write `VeestaDesk.toml` (`password`) and the `VeestaDesk2.toml` options `direct-server = 'Y'` and `custom-rendezvous-server = '127.0.0.1'`, so it does not register on the public server. Then connect a controller on the same runner to `127.0.0.1:21118`: a second Veesta Desk with `--connect 127.0.0.1:21118 --password <pw>`, or a small protocol client.
+ * Script or configure on the runner any step that waits for a person, such as a UAC prompt, and say in the PR what you changed.
+ * On `windows-2022` the job runs as `runneradmin` with a full administrator token, even through a scheduled task with the limited run level, and UAC consent needs no click (`ConsentPromptBehaviorAdmin = 0`). To test a standard user or an administrator with a split token, create local accounts with `New-LocalUser` (`net user` prompts for passwords over 14 characters) and start the app as that account with `CreateProcessWithLogonW`.
+ * Logs and artifacts of a public repository are public. Use throwaway accounts and passwords, do not print IDs or tokens, and encrypt anything you have to take out.
+@@ -238,7 +238,7 @@ Then translate that source into the file's target language (infer the language f
+ 
+ * Only fill empty values. Never change keys, and never touch existing non-empty translations.
+ * Preserve placeholders (`{}`) and escape sequences (`\n`, `\"`) exactly as in the source.
+-* Do not translate brand or technical tokens: `RustDesk`, `Socks5`, `TLS`, `UAC`, `Wayland`, `X11`, `TCP`, `UDP`, `2FA`, `RDP`, `D3D`, etc.
++* Do not translate brand or technical tokens: `Veesta Desk`, `Socks5`, `TLS`, `UAC`, `Wayland`, `X11`, `TCP`, `UDP`, `2FA`, `RDP`, `D3D`, etc.
+ * Copy URL values (e.g. `doc_*` keys) verbatim from `en.rs`.
+ 
+ ### Adding new keys (feature work)
+diff --git a/README.md b/README.md
+index 34a307596..0522002e7 100644
+--- a/README.md
++++ b/README.md
+@@ -1,182 +1,95 @@
+ <p align="center">
+-  <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
+-  <a href="#raw-steps-to-build">Build</a> •
+-  <a href="#how-to-build-with-docker">Docker</a> •
+-  <a href="#file-structure">Structure</a> •
+-  <a href="#screenshots">Screenshots</a><br>
+-  [<a href="docs/README-UA.md">Українська</a>] | [<a href="docs/README-CS.md">česky</a>] | [<a href="docs/README-ZH.md">中文</a>] | [<a href="docs/README-HU.md">Magyar</a>] | [<a href="docs/README-ES.md">Español</a>] | [<a href="docs/README-FA.md">فارسی</a>] | [<a href="docs/README-FR.md">Français</a>] | [<a href="docs/README-DE.md">Deutsch</a>] | [<a href="docs/README-PL.md">Polski</a>] | [<a href="docs/README-ID.md">Indonesian</a>] | [<a href="docs/README-FI.md">Suomi</a>] | [<a href="docs/README-ML.md">മലയാളം</a>] | [<a href="docs/README-JP.md">日本語</a>] | [<a href="docs/README-NL.md">Nederlands</a>] | [<a href="docs/README-IT.md">Italiano</a>] | [<a href="docs/README-RU.md">Русский</a>] | [<a href="docs/README-PTPT.md">Português (Portugal)</a>] | [<a href="docs/README-PTBR.md">Português (Brasil)</a>] | [<a href="docs/README-EO.md">Esperanto</a>] | [<a href="docs/README-KR.md">한국어</a>] | [<a href="docs/README-AR.md">العربي</a>] | [<a href="docs/README-VN.md">Tiếng Việt</a>] | [<a href="docs/README-DA.md">Dansk</a>] | [<a href="docs/README-GR.md">Ελληνικά</a>] | [<a href="docs/README-TR.md">Türkçe</a>] | [<a href="docs/README-NO.md">Norsk</a>] | [<a href="docs/README-RO.md">Română</a>] | [<a href="docs/README-KA.md">ქართული</a>]<br>
+-  <b>We need your help to translate this README, <a href="https://github.com/rustdesk/rustdesk/tree/master/src/lang">RustDesk UI</a> and <a href="https://github.com/rustdesk/doc.rustdesk.com">RustDesk Doc</a> to your native language</b>
++  <img src="res/logo-header.svg" alt="Veesta Desk - Your remote desktop"><br>
+ </p>
+ 
+-> [!Caution]
+-> **Misuse Disclaimer:** <br>
+-> The developers of RustDesk do not condone or support any unethical or illegal use of this software. Misuse, such as unauthorized access, control or invasion of privacy, is strictly against our guidelines. The authors are not responsible for any misuse of the application.
+-
+-
+-Chat with us: [Discord](https://discord.gg/nDceKgxnkV) | [Twitter](https://twitter.com/rustdesk) | [Reddit](https://www.reddit.com/r/rustdesk) | [YouTube](https://www.youtube.com/@rustdesk)
+-
+-[![RustDesk Server Pro](https://img.shields.io/badge/RustDesk%20Server%20Pro-Advanced%20Features-blue)](https://rustdesk.com/pricing.html)
+-
+-Yet another remote desktop solution, written in Rust. Works out of the box with no configuration required. You have full control of your data, with no concerns about security. You can use our rendezvous/relay server, [set up your own](https://rustdesk.com/server), or [write your own rendezvous/relay server](https://github.com/rustdesk/rustdesk-server-demo).
+-
+-![image](https://user-images.githubusercontent.com/71636191/171661982-430285f0-2e12-4b1d-9957-4a58e375304d.png)
+-
+-RustDesk welcomes contribution from everyone. See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for help getting started.
+-
+-[**FAQ**](https://github.com/rustdesk/rustdesk/wiki/FAQ)
+-
+-[**BINARY DOWNLOAD**](https://github.com/rustdesk/rustdesk/releases)
+-
+-[**NIGHTLY BUILD**](https://github.com/rustdesk/rustdesk/releases/tag/nightly)
+-
+-[<img src="https://f-droid.org/badge/get-it-on.png"
+-    alt="Get it on F-Droid"
+-    height="80">](https://f-droid.org/en/packages/com.carriez.flutter_hbb)
+-[<img src="https://flathub.org/api/badge?svg&locale=en"
+-    alt="Get it on Flathub"
+-    height="80">](https://flathub.org/apps/com.rustdesk.RustDesk)
+-
+-## Dependencies
+-
+-Desktop versions use Flutter or Sciter (deprecated) for GUI. This tutorial is for Sciter only, since it is easier and more friendly to start. Check out our [CI](https://github.com/rustdesk/rustdesk/blob/master/.github/workflows/flutter-build.yml) for building the Flutter version.
+-
+-Please download Sciter dynamic library yourself.
+-
+-[Windows](https://raw.githubusercontent.com/c-smile/sciter-sdk/master/bin.win/x64/sciter.dll) |
+-[Linux](https://raw.githubusercontent.com/c-smile/sciter-sdk/master/bin.lnx/x64/libsciter-gtk.so) |
+-[macOS](https://raw.githubusercontent.com/c-smile/sciter-sdk/master/bin.osx/libsciter.dylib)
+-
+-## Raw Steps to build
+-
+-- Prepare your Rust development env and C++ build env
+-
+-- Install [vcpkg](https://github.com/microsoft/vcpkg), and set `VCPKG_ROOT` env variable correctly
+-
+-  - Windows: vcpkg install libvpx:x64-windows-static libyuv:x64-windows-static opus:x64-windows-static aom:x64-windows-static
+-  - Linux/macOS: vcpkg install libvpx libyuv opus aom
+-
+-- run `cargo run`
+-
+-## [Build](https://rustdesk.com/docs/en/dev/build/)
+-
+-## How to Build on Linux
+-
+-### Ubuntu 18 (Debian 10)
+-
+-```sh
+-sudo apt install -y zip g++ gcc git curl wget nasm yasm libgtk-3-dev clang libxcb-randr0-dev libxdo-dev \
+-        libxfixes-dev libxcb-shape0-dev libxcb-xfixes0-dev libasound2-dev libpulse-dev cmake make \
+-        libclang-dev ninja-build libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+-```
+-
+-### openSUSE Tumbleweed
+-
+-```sh
+-sudo zypper install gcc-c++ git curl wget nasm yasm gcc gtk3-devel clang libxcb-devel libXfixes-devel cmake alsa-lib-devel gstreamer-devel gstreamer-plugins-base-devel xdotool-devel
+-```
+-
+-### Fedora 28 (CentOS 8)
+-
+-```sh
+-sudo yum -y install gcc-c++ git curl wget nasm yasm gcc gtk3-devel clang libxcb-devel libxdo-devel libXfixes-devel pulseaudio-libs-devel cmake alsa-lib-devel gstreamer1-devel gstreamer1-plugins-base-devel
+-```
+-
+-### Arch (Manjaro)
+-
+-```sh
+-sudo pacman -Syu --needed unzip git cmake gcc curl wget yasm nasm zip make pkg-config clang gtk3 xdotool libxcb libxfixes alsa-lib pipewire
+-```
+-
+-### Install vcpkg
+-
+-```sh
+-git clone https://github.com/microsoft/vcpkg
+-cd vcpkg
+-git checkout 2023.04.15
+-cd ..
+-vcpkg/bootstrap-vcpkg.sh
+-export VCPKG_ROOT=$HOME/vcpkg
+-vcpkg/vcpkg install libvpx libyuv opus aom
+-```
+-
+-### Fix libvpx (For Fedora)
+-
+-```sh
+-cd vcpkg/buildtrees/libvpx/src
+-cd *
+-./configure
+-sed -i 's/CFLAGS+=-I/CFLAGS+=-fPIC -I/g' Makefile
+-sed -i 's/CXXFLAGS+=-I/CXXFLAGS+=-fPIC -I/g' Makefile
+-make
+-cp libvpx.a $HOME/vcpkg/installed/x64-linux/lib/
+-cd
+-```
+-
+-### Build
+-
+-```sh
+-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+-source $HOME/.cargo/env
+-git clone --recurse-submodules https://github.com/rustdesk/rustdesk
+-cd rustdesk
+-mkdir -p target/debug
+-wget https://raw.githubusercontent.com/c-smile/sciter-sdk/master/bin.lnx/x64/libsciter-gtk.so
+-mv libsciter-gtk.so target/debug
+-VCPKG_ROOT=$HOME/vcpkg cargo run
+-```
+-
+-## How to build with Docker
+-
+-Begin by cloning the repository and building the Docker container:
+-
+-```sh
+-git clone https://github.com/rustdesk/rustdesk
+-cd rustdesk
+-git submodule update --init --recursive
+-docker build -t "rustdesk-builder" .
+-```
+-
+-Then, each time you need to build the application, run the following command:
+-
+-```sh
+-docker run --rm -it -v $PWD:/home/user/rustdesk -v rustdesk-git-cache:/home/user/.cargo/git -v rustdesk-registry-cache:/home/user/.cargo/registry -e PUID="$(id -u)" -e PGID="$(id -g)" rustdesk-builder
+-```
+-
+-Note that the first build may take longer before dependencies are cached, subsequent builds will be faster. Additionally, if you need to specify different arguments to the build command, you may do so at the end of the command in the `<OPTIONAL-ARGS>` position. For instance, if you wanted to build an optimized release version, you would run the command above followed by `--release`. The resulting executable will be available in the target folder on your system, and can be run with:
+-
+-```sh
+-target/debug/rustdesk
++# Veesta Desk
++
++Veesta Desk is a remote desktop application for Windows, Linux, macOS, Android
++and iOS. It works with a self-hosted **Veesta Desk Server** (ID/rendezvous and
++relay server), so the infrastructure that brokers and relays your sessions is
++under your own control.
++
++> **Veesta Desk is a modified version of [RustDesk](https://github.com/rustdesk/rustdesk).**
++> RustDesk is Copyright © Purslane Tech Pte. Ltd. and the RustDesk contributors
++> and is licensed under the GNU Affero General Public License v3.0. Veesta Desk
++> is distributed under the same licence (see [LICENCE](LICENCE) and
++> [NOTICE.md](NOTICE.md)). Veesta Desk is not affiliated with, endorsed by or
++> supported by the RustDesk project; please do not send Veesta Desk questions
++> to the upstream project.
++
++| | |
++| --- | --- |
++| Based on | RustDesk 1.5.5 (`c8fcee54fa301850cbe22190e0c2dc38ba4f67bf`) |
++| Server | Veesta Desk Server 1.1.16 (based on RustDesk Server 1.1.16) |
++| Executable | `veestadesk` (`veestadesk.exe` on Windows) |
++| Application ID | `com.veesta.veestadesk` |
++| Configuration | `~/.config/veestadesk/` (Linux), `%APPDATA%\VeestaDesk\` (Windows) |
++
++## What is different from RustDesk
++
++* Product name, executable, package, service, configuration directories, IPC
++  names, URL scheme (`veestadesk://`) and application identifiers are Veesta
++  Desk's own, so it can be installed next to RustDesk without conflicts.
++* **No built-in public servers.** The client does not contain the address or
++  key of any ID, relay, API or update server. A deployment supplies its own
++  (see below); nothing falls back to the upstream project's services.
++* The self-update mechanism is off unless a release repository and signing key
++  are supplied at build time. The upstream signing key is not trusted.
++* The network protocol, encryption, authentication, access controls and
++  consent prompts are unchanged.
++
++## Connecting to your server
++
++A client needs the address of your Veesta Desk Server and its public key:
++
++* in the app: **Settings → Network → ID/Relay server** (ID server, relay
++  server, key), or
++* at build time, as the defaults of your own build:
++
++  ```bash
++  export VEESTADESK_ID_SERVER=id.example.net
++  export VEESTADESK_RELAY_SERVER=relay.example.net        # optional
++  export VEESTADESK_SERVER_PUBLIC_KEY='<contents of id_ed25519.pub>'
++  ```
++
++All build-time settings are defined in one place,
++[`libs/hbb_common/src/branding.rs`](libs/hbb_common/src/branding.rs).
++
++## Building
++
++The supported build is the Flutter desktop application with the Rust core.
++Pinned tool versions and step-by-step scripts are kept in the Veesta Desk
++workspace repository (`scripts/`, `documentation/BUILD_LINUX.md`,
++`documentation/BUILD_WINDOWS.md`). In short, on Ubuntu 24.04:
++
++```bash
++# Rust 1.75.0, Flutter 3.24.5, vcpkg dependencies (aom, libvpx, libyuv, opus, ffmpeg, ...)
++cargo rustc --locked --lib --release --crate-type cdylib \
++      --features hwcodec,flutter,unix-file-copy-paste,drm,drm-wake
++(cd flutter && flutter pub get --enforce-lockfile)
++python3 build.py --flutter --skip-cargo        # -> veestadesk-<version>.deb
+ ```
+ 
+-Or, if you're running a release executable:
+-
+-```sh
+-target/release/rustdesk
+-```
+-
+-Please ensure that you run these commands from the root of the RustDesk repository, or the application may not find the required resources. Also note that other cargo subcommands such as `install` or `run` are not currently supported via this method as they would install or run the program inside the container instead of the host.
+-
+-## File Structure
+-
+-- **[libs/hbb_common](https://github.com/rustdesk/hbb_common)**: config, tcp/udp wrapper, and some other utility functions shared with the server
+-- **[libs/base](https://github.com/rustdesk/rustdesk/tree/master/libs/base)**: protobuf, fs functions for file transfer, keyboard and platform code used only by this app
+-- **[libs/scrap](https://github.com/rustdesk/rustdesk/tree/master/libs/scrap)**: screen capture and video codecs
+-- **[libs/enigo](https://github.com/rustdesk/rustdesk/tree/master/libs/enigo)**: platform specific keyboard/mouse control
+-- **[libs/clipboard](https://github.com/rustdesk/rustdesk/tree/master/libs/clipboard)**: file copy and paste implementation for Windows, Linux, macOS.
+-- **[src/ui](https://github.com/rustdesk/rustdesk/tree/master/src/ui)**: obsolete Sciter UI (deprecated)
+-- **[src/server](https://github.com/rustdesk/rustdesk/tree/master/src/server)**: audio/clipboard/input/video services, and network connections
+-- **[src/client.rs](https://github.com/rustdesk/rustdesk/tree/master/src/client.rs)**: start a peer connection
+-- **[src/rendezvous_mediator.rs](https://github.com/rustdesk/rustdesk/tree/master/src/rendezvous_mediator.rs)**: Communicate with [rustdesk-server](https://github.com/rustdesk/rustdesk-server), wait for remote direct (TCP hole punching) or relayed connection
+-- **[src/platform](https://github.com/rustdesk/rustdesk/tree/master/src/platform)**: platform specific code
+-- **[flutter](https://github.com/rustdesk/rustdesk/tree/master/flutter)**: Flutter code for desktop and mobile
+-
+-## Screenshots
+-
+-![Connection Manager](https://github.com/rustdesk/rustdesk/assets/28412477/db82d4e7-c4bc-4823-8e6f-6af7eadf7651)
+-
+-![Connected to a Windows PC](https://github.com/rustdesk/rustdesk/assets/28412477/9baa91e9-3362-4d06-aa1a-7518edcbd7ea)
+-
+-![File Transfer](https://github.com/rustdesk/rustdesk/assets/28412477/39511ad3-aa9a-4f8c-8947-1cce286a46ad)
+-
+-![TCP Tunneling](https://github.com/rustdesk/rustdesk/assets/28412477/78e8708f-e87e-4570-8373-1360033ea6c5)
+-
++The Rust ⇄ Dart bridge (`src/bridge_generated.rs`,
++`flutter/lib/generated_bridge.dart`) is generated with
++`flutter_rust_bridge_codegen` 1.80.1 before the first build.
++
++## Repository layout
++
++* `src/` — Rust core: rendezvous/relay client, server side of a session, IPC,
++  platform integration, translations (`src/lang/`)
++* `flutter/` — the user interface (desktop and mobile) and the native runners
++* `libs/hbb_common/` — shared protocol, configuration and the **branding
++  module** (Veesta Desk fork of `hbb_common`, a Git submodule)
++* `libs/scrap`, `libs/enigo`, `libs/clipboard`, … — capture, input, clipboard
++* `res/` — icons, desktop entries, service unit and packaging files
++* `docs/` — the documentation of the upstream RustDesk project, kept verbatim
++  for reference and attribution. It describes RustDesk and its services, not
++  Veesta Desk.
++
++## Licence
++
++GNU Affero General Public License v3.0. If you distribute Veesta Desk, or let
++people use a modified version over a network, you must make the corresponding
++source code available to them under the same licence. See
++[NOTICE.md](NOTICE.md).
+-- 
+2.43.0
+

@@ -1,0 +1,1503 @@
+From 0e8cabf737ac74e1e9f8b89c05a27c896476d364 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:42:14 +0000
+Subject: [PATCH 4/8] Rebrand packaging and add the Linux deployment scripts
+
+- systemd: veestadesk-hbbs.service and veestadesk-hbbr.service run as the
+  unprivileged user "veestadesk" with binaries in
+  /opt/veestadesk-server/bin, state in /var/lib/veestadesk-server,
+  configuration in /etc/veestadesk-server and logs in
+  /var/log/veestadesk-server. UMask=0077 keeps the generated key pair
+  private (upstream 1.1.16 writes it with the process umask).
+- deploy/linux: install, configure, start, stop, restart, status, logs,
+  backup, update and uninstall scripts. They do not touch the firewall or
+  any other service.
+- Debian packaging, FreeBSD rc.d scripts and the CI workflow follow the
+  new package and binary names.
+
+The Docker and Kubernetes files are left as upstream; container
+deployment is deferred.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ .github/workflows/build.yaml                  | 30 +++----
+ debian/README.source                          | 18 ++--
+ debian/changelog                              | 14 ++++
+ debian/control.tpl                            | 36 ++++----
+ debian/rustdesk-server-hbbr.install           |  2 -
+ debian/rustdesk-server-hbbr.postinst          | 28 -------
+ debian/rustdesk-server-hbbs.install           |  2 -
+ debian/rustdesk-server-hbbs.postinst          | 28 -------
+ debian/rustdesk-server-utils.install          |  1 -
+ debian/veestadesk-server-hbbr.install         |  2 +
+ debian/veestadesk-server-hbbr.postinst        | 39 +++++++++
+ ...r.postrm => veestadesk-server-hbbr.postrm} |  4 +-
+ ...bbs.prerm => veestadesk-server-hbbr.prerm} |  2 +-
+ debian/veestadesk-server-hbbs.install         |  2 +
+ debian/veestadesk-server-hbbs.postinst        | 39 +++++++++
+ ...s.postrm => veestadesk-server-hbbs.postrm} |  4 +-
+ ...bbr.prerm => veestadesk-server-hbbs.prerm} |  2 +-
+ debian/veestadesk-server-utils.install        |  1 +
+ deploy/linux/backup.sh                        | 35 ++++++++
+ deploy/linux/common.sh                        | 50 +++++++++++
+ deploy/linux/configure.sh                     | 62 ++++++++++++++
+ deploy/linux/install.sh                       | 84 +++++++++++++++++++
+ deploy/linux/logs.sh                          | 22 +++++
+ deploy/linux/restart.sh                       |  7 ++
+ deploy/linux/start.sh                         |  7 ++
+ deploy/linux/status.sh                        | 19 +++++
+ deploy/linux/stop.sh                          |  7 ++
+ deploy/linux/uninstall.sh                     | 30 +++++++
+ deploy/linux/update.sh                        | 37 ++++++++
+ deploy/linux/veestadesk-server.conf           | 28 +++++++
+ rcd/rustdesk-hbbr                             | 65 --------------
+ rcd/rustdesk-hbbs                             | 68 ---------------
+ rcd/veestadesk-hbbr                           | 65 ++++++++++++++
+ rcd/veestadesk-hbbs                           | 68 +++++++++++++++
+ systemd/rustdesk-hbbr.service                 | 20 -----
+ systemd/rustdesk-hbbs.service                 | 20 -----
+ systemd/veestadesk-hbbr.service               | 37 ++++++++
+ systemd/veestadesk-hbbs.service               | 38 +++++++++
+ 38 files changed, 743 insertions(+), 280 deletions(-)
+ delete mode 100644 debian/rustdesk-server-hbbr.install
+ delete mode 100644 debian/rustdesk-server-hbbr.postinst
+ delete mode 100644 debian/rustdesk-server-hbbs.install
+ delete mode 100644 debian/rustdesk-server-hbbs.postinst
+ delete mode 100644 debian/rustdesk-server-utils.install
+ create mode 100644 debian/veestadesk-server-hbbr.install
+ create mode 100644 debian/veestadesk-server-hbbr.postinst
+ rename debian/{rustdesk-server-hbbr.postrm => veestadesk-server-hbbr.postrm} (78%)
+ rename debian/{rustdesk-server-hbbs.prerm => veestadesk-server-hbbr.prerm} (85%)
+ create mode 100644 debian/veestadesk-server-hbbs.install
+ create mode 100644 debian/veestadesk-server-hbbs.postinst
+ rename debian/{rustdesk-server-hbbs.postrm => veestadesk-server-hbbs.postrm} (73%)
+ rename debian/{rustdesk-server-hbbr.prerm => veestadesk-server-hbbs.prerm} (85%)
+ create mode 100644 debian/veestadesk-server-utils.install
+ create mode 100755 deploy/linux/backup.sh
+ create mode 100755 deploy/linux/common.sh
+ create mode 100755 deploy/linux/configure.sh
+ create mode 100755 deploy/linux/install.sh
+ create mode 100755 deploy/linux/logs.sh
+ create mode 100755 deploy/linux/restart.sh
+ create mode 100755 deploy/linux/start.sh
+ create mode 100755 deploy/linux/status.sh
+ create mode 100755 deploy/linux/stop.sh
+ create mode 100755 deploy/linux/uninstall.sh
+ create mode 100755 deploy/linux/update.sh
+ create mode 100644 deploy/linux/veestadesk-server.conf
+ delete mode 100644 rcd/rustdesk-hbbr
+ delete mode 100644 rcd/rustdesk-hbbs
+ create mode 100644 rcd/veestadesk-hbbr
+ create mode 100644 rcd/veestadesk-hbbs
+ delete mode 100644 systemd/rustdesk-hbbr.service
+ delete mode 100644 systemd/rustdesk-hbbs.service
+ create mode 100644 systemd/veestadesk-hbbr.service
+ create mode 100644 systemd/veestadesk-hbbs.service
+
+diff --git a/.github/workflows/build.yaml b/.github/workflows/build.yaml
+index 791bd79..307a73a 100644
+--- a/.github/workflows/build.yaml
++++ b/.github/workflows/build.yaml
+@@ -2,8 +2,8 @@ name: build
+ 
+ # ------------- NOTE
+ # please setup some secrets before running this workflow:
+-# DOCKER_IMAGE should be the target image name on docker hub (e.g. "rustdesk/rustdesk-server-s6" )
+-# DOCKER_IMAGE_CLASSIC should be the target image name on docker hub for the old build (e.g. "rustdesk/rustdesk-server" )
++# DOCKER_IMAGE should be the target image name on docker hub (e.g. "veestadesk/veestadesk-server-s6" )
++# DOCKER_IMAGE_CLASSIC should be the target image name on docker hub for the old build (e.g. "veestadesk/veestadesk-server" )
+ # DOCKER_HUB_USERNAME is the username you normally use to login at https://hub.docker.com/
+ # DOCKER_HUB_PASSWORD is a token you should create under "account settings / security" with read/write access
+ 
+@@ -77,7 +77,7 @@ jobs:
+           path: |
+             target/${{ matrix.job.target }}/release/hbbr
+             target/${{ matrix.job.target }}/release/hbbs
+-            target/${{ matrix.job.target }}/release/rustdesk-utils
++            target/${{ matrix.job.target }}/release/veestadesk-utils
+           if-no-files-found: error
+ 
+   build-win:
+@@ -146,7 +146,7 @@ jobs:
+           mkdir setup\logs
+           makensis /V1 setup.nsi
+           mkdir SignOutput
+-          mv RustDeskServer.Setup.exe SignOutput\
++          mv VeestaDeskServer.Setup.exe SignOutput\
+           mv ..\target\x86_64-pc-windows-msvc\release\*.exe SignOutput\
+         working-directory: ./ui
+ 
+@@ -167,8 +167,8 @@ jobs:
+           path: |
+             ui\SignOutput\hbbr.exe
+             ui\SignOutput\hbbs.exe
+-            ui\SignOutput\rustdesk-utils.exe
+-            ui\SignOutput\RustDeskServer.Setup.exe
++            ui\SignOutput\veestadesk-utils.exe
++            ui\SignOutput\VeestaDeskServer.Setup.exe
+           if-no-files-found: error
+ 
+   # github (draft) release with all binaries
+@@ -205,13 +205,13 @@ jobs:
+         run: |
+           sudo apt update
+           DEBIAN_FRONTEND=noninteractive sudo apt install -y zip
+-          zip ${{ matrix.job.name }}/rustdesk-server-${{ matrix.job.os }}-${{ matrix.job.name }}${{ matrix.job.suffix }}.zip ${{ matrix.job.name }}/*
++          zip ${{ matrix.job.name }}/veestadesk-server-${{ matrix.job.os }}-${{ matrix.job.name }}${{ matrix.job.suffix }}.zip ${{ matrix.job.name }}/*
+ 
+       - name: Create Release (${{ matrix.job.os }} - (${{ matrix.job.name }})
+         uses: softprops/action-gh-release@v1
+         with:
+           draft: true
+-          files: ${{ matrix.job.name }}/rustdesk-server-${{ matrix.job.os }}-${{ matrix.job.name }}${{ matrix.job.suffix }}.zip
++          files: ${{ matrix.job.name }}/veestadesk-server-${{ matrix.job.os }}-${{ matrix.job.name }}${{ matrix.job.suffix }}.zip
+             
+   # docker build and push of single-arch images
+   docker:
+@@ -262,7 +262,7 @@ jobs:
+         uses: docker/login-action@v2
+         with:
+           registry: ghcr.io
+-          username: rustdesk
++          username: veestadesk
+           password: ${{ secrets.GITHUB_TOKEN }}
+         
+       - name: Extract metadata (tags, labels) for Docker
+@@ -326,7 +326,7 @@ jobs:
+         uses: docker/login-action@v2
+         with:
+           registry: ghcr.io
+-          username: rustdesk
++          username: veestadesk
+           password: ${{ secrets.GITHUB_TOKEN }}
+ 
+       # manifest for :1.2.3 tag
+@@ -430,7 +430,7 @@ jobs:
+         uses: docker/login-action@v2
+         with:
+           registry: ghcr.io
+-          username: rustdesk
++          username: veestadesk
+           password: ${{ secrets.GITHUB_TOKEN }}
+         
+       - name: Extract metadata (tags, labels) for Docker
+@@ -492,7 +492,7 @@ jobs:
+         uses: docker/login-action@v2
+         with:
+           registry: ghcr.io
+-          username: rustdesk
++          username: veestadesk
+           password: ${{ secrets.GITHUB_TOKEN }}
+ 
+       # manifest for :1.2.3 tag
+@@ -597,6 +597,6 @@ jobs:
+         with:
+           draft: true
+           files: |
+-            debian-build/rustdesk-server-hbbr_*_${{ matrix.job.debian_platform }}.deb
+-            debian-build/rustdesk-server-hbbs_*_${{ matrix.job.debian_platform }}.deb
+-            debian-build/rustdesk-server-utils_*_${{ matrix.job.debian_platform }}.deb
++            debian-build/veestadesk-server-hbbr_*_${{ matrix.job.debian_platform }}.deb
++            debian-build/veestadesk-server-hbbs_*_${{ matrix.job.debian_platform }}.deb
++            debian-build/veestadesk-server-utils_*_${{ matrix.job.debian_platform }}.deb
+diff --git a/debian/README.source b/debian/README.source
+index f25481d..3594de1 100644
+--- a/debian/README.source
++++ b/debian/README.source
+@@ -10,7 +10,7 @@
+ #
+ #   debuild -uc -us
+ #
+-# in the directory  target/rustdesk-server
++# in the directory  target/veestadesk-server
+ #
+ # The instructions are written in bash syntax,
+ #
+@@ -22,8 +22,8 @@
+ # Make sure the submodules are present
+ git submodule update --init --recursive
+ 
+-rm -rf target/rustdesk-server  # avoid clutter from previous iteration
+-mkdir -p target/rustdesk-server #  FYI: target/ is ignored by git
++rm -rf target/veestadesk-server  # avoid clutter from previous iteration
++mkdir -p target/veestadesk-server #  FYI: target/ is ignored by git
+ 
+ tar cf - \
+     --exclude .git \
+@@ -34,23 +34,23 @@ tar cf - \
+ 	debian \
+ 	libs rcd src \
+     systemd ui \
+-| ( cd target/rustdesk-server && tar x )
++| ( cd target/veestadesk-server && tar x )
+ 
+-mv target/rustdesk-server/debian/Makefile target/rustdesk-server/
++mv target/veestadesk-server/debian/Makefile target/veestadesk-server/
+ 
+-tar cjf target/rustdesk-server-orig.tar.xz \
++tar cjf target/veestadesk-server-orig.tar.xz \
+     --strip-components=1 \
+-    target/rustdesk-server
++    target/veestadesk-server
+ 
+ # an .orig.tar.xz tarball exists, 
+ # work on the debian directory 
+ 
+ eval $( dpkg-architecture )
+ sed -e "s/{{ ARCH }}/${DEB_TARGET_ARCH}/" \
+-    debian/control.tpl > target/rustdesk-server/debian/control
++    debian/control.tpl > target/veestadesk-server/debian/control
+     
+ 
+-cd target/rustdesk-server
++cd target/veestadesk-server
+ dpkg-checkbuilddeps || echo sudo apt install dpkg-dev
+ debuild -uc -us
+ 
+diff --git a/debian/changelog b/debian/changelog
+index 536785c..4b9eaa7 100644
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,3 +1,17 @@
++veestadesk-server (1.1.16) UNRELEASED; urgency=medium
++
++  * Veesta Desk Server: rebranded derivative of RustDesk Server 1.1.16.
++  * Binaries renamed to veestadesk-hbbs, veestadesk-hbbr and veestadesk-utils
++    and installed in /opt/veestadesk-server/bin.
++  * Services veestadesk-hbbs.service and veestadesk-hbbr.service run as the
++    unprivileged user "veestadesk"; data in /var/lib/veestadesk-server,
++    configuration in /etc/veestadesk-server, logs in /var/log/veestadesk-server.
++  * No version check is sent anywhere unless an update service is configured
++    at build time (VEESTADESK_UPDATE_URL).
++  * Entries below this one are the release history of the upstream project.
++
++ -- Veesta Desk <info@veesta.com>  Thu, 17 Dec 2026 00:00:00 +0000
++
+ rustdesk-server (1.1.16) UNRELEASED; urgency=medium
+ 
+   * Fix i32 overflow: peers offline 24.9–49.7 days wrongly reported online #676
+diff --git a/debian/control.tpl b/debian/control.tpl
+index f83460f..4f183b1 100644
+--- a/debian/control.tpl
++++ b/debian/control.tpl
+@@ -1,27 +1,31 @@
+-Source: rustdesk-server
++Source: veestadesk-server
+ Section: net
+ Priority: optional
+-Maintainer: open-trade <info@rustdesk.com>
++Maintainer: Veesta Desk <info@veesta.com>
+ Build-Depends: debhelper (>= 10), pkg-config
+ Standards-Version: 4.5.0
+-Homepage: https://rustdesk.com/
++Homepage: https://veesta.com/
+ 
+-Package: rustdesk-server-hbbs
++Package: veestadesk-server-hbbs
+ Architecture: {{ ARCH }}
+-Depends: systemd ${misc:Depends}
+-Description: RustDesk server
+- Self-host your own RustDesk server, it is free and open source.
++Depends: systemd, adduser, ${misc:Depends}
++Description: Veesta Desk ID/Rendezvous Server
++ Self-host your own Veesta Desk server, it is free and open source.
++ This package contains the Veesta Desk ID/rendezvous server (veestadesk-hbbs).
++ Veesta Desk Server is a modified version of RustDesk Server (AGPL-3.0).
+ 
+-Package: rustdesk-server-hbbr
++Package: veestadesk-server-hbbr
+ Architecture: {{ ARCH }}
+-Depends: systemd ${misc:Depends}
+-Description: RustDesk server
+- Self-host your own RustDesk server, it is free and open source.
+- This package contains the RustDesk relay server.
++Depends: systemd, adduser, ${misc:Depends}
++Description: Veesta Desk Relay Server
++ Self-host your own Veesta Desk server, it is free and open source.
++ This package contains the Veesta Desk relay server (veestadesk-hbbr).
++ Veesta Desk Server is a modified version of RustDesk Server (AGPL-3.0).
+ 
+-Package: rustdesk-server-utils
++Package: veestadesk-server-utils
+ Architecture: {{ ARCH }}
+ Depends: ${misc:Depends}
+-Description: RustDesk server
+- Self-host your own RustDesk server, it is free and open source.
+- This package contains the rustdesk-utils binary.
++Description: Veesta Desk Utilities
++ Self-host your own Veesta Desk server, it is free and open source.
++ This package contains the veestadesk-utils binary (key generation, diagnostics).
++ Veesta Desk Server is a modified version of RustDesk Server (AGPL-3.0).
+diff --git a/debian/rustdesk-server-hbbr.install b/debian/rustdesk-server-hbbr.install
+deleted file mode 100644
+index e62a3a5..0000000
+--- a/debian/rustdesk-server-hbbr.install
++++ /dev/null
+@@ -1,2 +0,0 @@
+-bin/hbbr usr/bin
+-systemd/rustdesk-hbbr.service lib/systemd/system
+diff --git a/debian/rustdesk-server-hbbr.postinst b/debian/rustdesk-server-hbbr.postinst
+deleted file mode 100644
+index df75332..0000000
+--- a/debian/rustdesk-server-hbbr.postinst
++++ /dev/null
+@@ -1,28 +0,0 @@
+-#!/bin/sh
+-set -e
+-
+-SERVICE=rustdesk-hbbr.service
+-
+-if [ "$1" = "configure" ]; then
+-    mkdir -p /var/log/rustdesk-server
+-fi
+-
+-case "$1" in
+-    configure|abort-upgrade|abort-deconfigure|abort-remove)
+-      mkdir -p /var/lib/rustdesk-server/
+-	  deb-systemd-helper unmask "${SERVICE}" >/dev/null || true
+-	  if deb-systemd-helper --quiet was-enabled "${SERVICE}"; then
+-	  	deb-systemd-invoke enable "${SERVICE}" >/dev/null || true
+-	  else
+-	  	deb-systemd-invoke update-state "${SERVICE}" >/dev/null || true
+-	  fi
+-	  systemctl --system daemon-reload >/dev/null || true
+-	  if [ -n "$2" ]; then
+-		deb-systemd-invoke restart "${SERVICE}" >/dev/null || true
+-	  else
+-		deb-systemd-invoke start "${SERVICE}" >/dev/null || true
+-	  fi
+-    ;;
+-esac
+-
+-exit 0
+diff --git a/debian/rustdesk-server-hbbs.install b/debian/rustdesk-server-hbbs.install
+deleted file mode 100644
+index 05383cf..0000000
+--- a/debian/rustdesk-server-hbbs.install
++++ /dev/null
+@@ -1,2 +0,0 @@
+-bin/hbbs usr/bin
+-systemd/rustdesk-hbbs.service lib/systemd/system
+diff --git a/debian/rustdesk-server-hbbs.postinst b/debian/rustdesk-server-hbbs.postinst
+deleted file mode 100644
+index b53d28d..0000000
+--- a/debian/rustdesk-server-hbbs.postinst
++++ /dev/null
+@@ -1,28 +0,0 @@
+-#!/bin/sh
+-set -e
+-
+-SERVICE=rustdesk-hbbs.service
+-
+-if [ "$1" = "configure" ]; then
+-    mkdir -p /var/log/rustdesk-server
+-fi
+-
+-case "$1" in
+-    configure|abort-upgrade|abort-deconfigure|abort-remove)
+-      mkdir -p /var/lib/rustdesk-server/
+-	  deb-systemd-helper unmask "${SERVICE}" >/dev/null || true
+-	  if deb-systemd-helper --quiet was-enabled "${SERVICE}"; then
+-	  	deb-systemd-invoke enable "${SERVICE}" >/dev/null || true
+-	  else
+-	  	deb-systemd-invoke update-state "${SERVICE}" >/dev/null || true
+-	  fi
+-	  systemctl --system daemon-reload >/dev/null || true
+-	  if [ -n "$2" ]; then
+-		deb-systemd-invoke restart "${SERVICE}" >/dev/null || true
+-	  else
+-		deb-systemd-invoke start "${SERVICE}" >/dev/null || true
+-	  fi
+-    ;;
+-esac
+-
+-exit 0
+diff --git a/debian/rustdesk-server-utils.install b/debian/rustdesk-server-utils.install
+deleted file mode 100644
+index 48f7c1b..0000000
+--- a/debian/rustdesk-server-utils.install
++++ /dev/null
+@@ -1 +0,0 @@
+-bin/rustdesk-utils usr/bin
+diff --git a/debian/veestadesk-server-hbbr.install b/debian/veestadesk-server-hbbr.install
+new file mode 100644
+index 0000000..788e802
+--- /dev/null
++++ b/debian/veestadesk-server-hbbr.install
+@@ -0,0 +1,2 @@
++bin/veestadesk-hbbr opt/veestadesk-server/bin
++systemd/veestadesk-hbbr.service lib/systemd/system
+diff --git a/debian/veestadesk-server-hbbr.postinst b/debian/veestadesk-server-hbbr.postinst
+new file mode 100644
+index 0000000..3ec1909
+--- /dev/null
++++ b/debian/veestadesk-server-hbbr.postinst
+@@ -0,0 +1,39 @@
++#!/bin/sh
++set -e
++
++SERVICE=veestadesk-hbbr.service
++
++if [ "$1" = "configure" ]; then
++    # The services run as an unprivileged system user.
++    if ! getent group veestadesk >/dev/null; then
++        addgroup --system veestadesk >/dev/null
++    fi
++    if ! getent passwd veestadesk >/dev/null; then
++        adduser --system --ingroup veestadesk --home /var/lib/veestadesk-server \
++            --no-create-home --shell /usr/sbin/nologin \
++            --gecos "Veesta Desk Server" veestadesk >/dev/null
++    fi
++    mkdir -p /var/log/veestadesk-server /var/lib/veestadesk-server /etc/veestadesk-server
++    chown veestadesk:veestadesk /var/log/veestadesk-server /var/lib/veestadesk-server
++    chmod 0750 /var/log/veestadesk-server /var/lib/veestadesk-server
++fi
++
++case "$1" in
++    configure|abort-upgrade|abort-deconfigure|abort-remove)
++      mkdir -p /var/lib/veestadesk-server/
++	  deb-systemd-helper unmask "${SERVICE}" >/dev/null || true
++	  if deb-systemd-helper --quiet was-enabled "${SERVICE}"; then
++	  	deb-systemd-invoke enable "${SERVICE}" >/dev/null || true
++	  else
++	  	deb-systemd-invoke update-state "${SERVICE}" >/dev/null || true
++	  fi
++	  systemctl --system daemon-reload >/dev/null || true
++	  if [ -n "$2" ]; then
++		deb-systemd-invoke restart "${SERVICE}" >/dev/null || true
++	  else
++		deb-systemd-invoke start "${SERVICE}" >/dev/null || true
++	  fi
++    ;;
++esac
++
++exit 0
+diff --git a/debian/rustdesk-server-hbbr.postrm b/debian/veestadesk-server-hbbr.postrm
+similarity index 78%
+rename from debian/rustdesk-server-hbbr.postrm
+rename to debian/veestadesk-server-hbbr.postrm
+index b7eeade..039d5e7 100644
+--- a/debian/rustdesk-server-hbbr.postrm
++++ b/debian/veestadesk-server-hbbr.postrm
+@@ -1,12 +1,12 @@
+ #!/bin/sh
+ set -e
+ 
+-SERVICE=rustdesk-hbbr.service
++SERVICE=veestadesk-hbbr.service
+ 
+ systemctl --system daemon-reload >/dev/null || true
+ 
+ if [ "$1" = "purge" ]; then
+-	rm -rf /var/log/rustdesk-server/rustdesk-hbbr.*
++	rm -rf /var/log/veestadesk-server/veestadesk-hbbr.*
+ 	deb-systemd-helper purge "${SERVICE}" >/dev/null || true
+ 	deb-systemd-helper unmask "${SERVICE}" >/dev/null || true
+ fi
+diff --git a/debian/rustdesk-server-hbbs.prerm b/debian/veestadesk-server-hbbr.prerm
+similarity index 85%
+rename from debian/rustdesk-server-hbbs.prerm
+rename to debian/veestadesk-server-hbbr.prerm
+index 59e6d27..1873a27 100644
+--- a/debian/rustdesk-server-hbbs.prerm
++++ b/debian/veestadesk-server-hbbr.prerm
+@@ -1,7 +1,7 @@
+ #!/bin/sh
+ set -e
+ 
+-SERVICE=rustdesk-hbbs.service
++SERVICE=veestadesk-hbbr.service
+ 
+ case "$1" in
+     remove|deconfigure)
+diff --git a/debian/veestadesk-server-hbbs.install b/debian/veestadesk-server-hbbs.install
+new file mode 100644
+index 0000000..d472ef3
+--- /dev/null
++++ b/debian/veestadesk-server-hbbs.install
+@@ -0,0 +1,2 @@
++bin/veestadesk-hbbs opt/veestadesk-server/bin
++systemd/veestadesk-hbbs.service lib/systemd/system
+diff --git a/debian/veestadesk-server-hbbs.postinst b/debian/veestadesk-server-hbbs.postinst
+new file mode 100644
+index 0000000..f3ebcf9
+--- /dev/null
++++ b/debian/veestadesk-server-hbbs.postinst
+@@ -0,0 +1,39 @@
++#!/bin/sh
++set -e
++
++SERVICE=veestadesk-hbbs.service
++
++if [ "$1" = "configure" ]; then
++    # The services run as an unprivileged system user.
++    if ! getent group veestadesk >/dev/null; then
++        addgroup --system veestadesk >/dev/null
++    fi
++    if ! getent passwd veestadesk >/dev/null; then
++        adduser --system --ingroup veestadesk --home /var/lib/veestadesk-server \
++            --no-create-home --shell /usr/sbin/nologin \
++            --gecos "Veesta Desk Server" veestadesk >/dev/null
++    fi
++    mkdir -p /var/log/veestadesk-server /var/lib/veestadesk-server /etc/veestadesk-server
++    chown veestadesk:veestadesk /var/log/veestadesk-server /var/lib/veestadesk-server
++    chmod 0750 /var/log/veestadesk-server /var/lib/veestadesk-server
++fi
++
++case "$1" in
++    configure|abort-upgrade|abort-deconfigure|abort-remove)
++      mkdir -p /var/lib/veestadesk-server/
++	  deb-systemd-helper unmask "${SERVICE}" >/dev/null || true
++	  if deb-systemd-helper --quiet was-enabled "${SERVICE}"; then
++	  	deb-systemd-invoke enable "${SERVICE}" >/dev/null || true
++	  else
++	  	deb-systemd-invoke update-state "${SERVICE}" >/dev/null || true
++	  fi
++	  systemctl --system daemon-reload >/dev/null || true
++	  if [ -n "$2" ]; then
++		deb-systemd-invoke restart "${SERVICE}" >/dev/null || true
++	  else
++		deb-systemd-invoke start "${SERVICE}" >/dev/null || true
++	  fi
++    ;;
++esac
++
++exit 0
+diff --git a/debian/rustdesk-server-hbbs.postrm b/debian/veestadesk-server-hbbs.postrm
+similarity index 73%
+rename from debian/rustdesk-server-hbbs.postrm
+rename to debian/veestadesk-server-hbbs.postrm
+index f0b45f0..b5c4195 100644
+--- a/debian/rustdesk-server-hbbs.postrm
++++ b/debian/veestadesk-server-hbbs.postrm
+@@ -1,12 +1,12 @@
+ #!/bin/sh
+ set -e
+ 
+-SERVICE=rustdesk-hbbs.service
++SERVICE=veestadesk-hbbs.service
+ 
+ systemctl --system daemon-reload >/dev/null || true
+ 
+ if [ "$1" = "purge" ]; then
+-	rm -rf /var/lib/rustdesk-server/ /var/log/rustdesk-server/rustdesk-hbbs.*
++	rm -rf /var/lib/veestadesk-server/ /var/log/veestadesk-server/veestadesk-hbbs.*
+ 	deb-systemd-helper purge "${SERVICE}" >/dev/null || true
+ 	deb-systemd-helper unmask "${SERVICE}" >/dev/null || true
+ fi
+diff --git a/debian/rustdesk-server-hbbr.prerm b/debian/veestadesk-server-hbbs.prerm
+similarity index 85%
+rename from debian/rustdesk-server-hbbr.prerm
+rename to debian/veestadesk-server-hbbs.prerm
+index 394fc85..7d58cb5 100644
+--- a/debian/rustdesk-server-hbbr.prerm
++++ b/debian/veestadesk-server-hbbs.prerm
+@@ -1,7 +1,7 @@
+ #!/bin/sh
+ set -e
+ 
+-SERVICE=rustdesk-hbbr.service
++SERVICE=veestadesk-hbbs.service
+ 
+ case "$1" in
+     remove|deconfigure)
+diff --git a/debian/veestadesk-server-utils.install b/debian/veestadesk-server-utils.install
+new file mode 100644
+index 0000000..9d1612f
+--- /dev/null
++++ b/debian/veestadesk-server-utils.install
+@@ -0,0 +1 @@
++bin/veestadesk-utils opt/veestadesk-server/bin
+diff --git a/deploy/linux/backup.sh b/deploy/linux/backup.sh
+new file mode 100755
+index 0000000..2c70559
+--- /dev/null
++++ b/deploy/linux/backup.sh
+@@ -0,0 +1,35 @@
++#!/usr/bin/env bash
++# Back up the Veesta Desk Server configuration and data (key pair, database).
++#   sudo backup.sh [OUTPUT_DIR]
++# The archive contains the server's private key: keep it secret.
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++need_root
++OUT_DIR="${1:-$BACKUP_DIR}"
++STAMP="$(date -u +%Y%m%d-%H%M%S)"
++WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
++mkdir -p "$WORK/veestadesk-server-backup/etc" "$WORK/veestadesk-server-backup/data"
++[ -d "$DESTDIR$CONF_DIR" ] && cp -a "$DESTDIR$CONF_DIR/." "$WORK/veestadesk-server-backup/etc/"
++[ -d "$DESTDIR$DATA_DIR" ] || fail "$DATA_DIR does not exist"
++for f in "$DESTDIR$DATA_DIR"/*; do
++  [ -e "$f" ] || continue
++  case "$f" in
++    *.sqlite3)
++      # A consistent copy even while the service is writing.
++      if command -v sqlite3 >/dev/null 2>&1; then
++        sqlite3 "$f" ".backup '$WORK/veestadesk-server-backup/data/$(basename "$f")'"
++      else
++        say "sqlite3 not found: copying $(basename "$f") as is (stop the services for a guaranteed consistent copy)"
++        cp -a "$f" "$WORK/veestadesk-server-backup/data/"
++      fi ;;
++    *.sqlite3-wal|*.sqlite3-shm) ;;
++    *) cp -a "$f" "$WORK/veestadesk-server-backup/data/" ;;
++  esac
++done
++for b in veestadesk-hbbs veestadesk-hbbr; do
++  [ -x "$DESTDIR$PREFIX/bin/$b" ] && "$DESTDIR$PREFIX/bin/$b" --version >> "$WORK/veestadesk-server-backup/VERSION" || true
++done
++install -d -m 0700 "$OUT_DIR"
++ARCHIVE="$OUT_DIR/veestadesk-server-backup-$STAMP.tar.gz"
++( umask 077; tar -C "$WORK" -czf "$ARCHIVE" veestadesk-server-backup )
++say "backup written: $ARCHIVE"
++say "restore: stop the services, extract etc/ to $CONF_DIR and data/ to $DATA_DIR, fix ownership ($SVC_USER), start the services"
+diff --git a/deploy/linux/common.sh b/deploy/linux/common.sh
+new file mode 100755
+index 0000000..19e0abc
+--- /dev/null
++++ b/deploy/linux/common.sh
+@@ -0,0 +1,50 @@
++#!/usr/bin/env bash
++# Shared settings for the Veesta Desk Server management scripts.
++# DESTDIR may be set to stage an installation into another root (packaging,
++# testing); it must be empty for a real installation.
++set -euo pipefail
++
++DESTDIR="${DESTDIR:-}"
++PREFIX="${PREFIX:-/opt/veestadesk-server}"
++CONF_DIR="${CONF_DIR:-/etc/veestadesk-server}"
++DATA_DIR="${DATA_DIR:-/var/lib/veestadesk-server}"
++LOG_DIR="${LOG_DIR:-/var/log/veestadesk-server}"
++BACKUP_DIR="${BACKUP_DIR:-/var/backups/veestadesk-server}"
++UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
++CONF_FILE="$CONF_DIR/veestadesk-server.conf"
++SVC_USER="${SVC_USER:-veestadesk}"
++SVC_GROUP="${SVC_GROUP:-veestadesk}"
++SERVICES=(veestadesk-hbbs.service veestadesk-hbbr.service)
++BINARIES=(veestadesk-hbbs veestadesk-hbbr veestadesk-utils)
++
++SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++
++say()  { printf '[veestadesk-server] %s\n' "$*"; }
++fail() { printf '[veestadesk-server] ERROR: %s\n' "$*" >&2; exit 1; }
++
++need_root() {
++  [ -n "$DESTDIR" ] && return 0
++  [ "$(id -u)" -eq 0 ] || fail "this script must be run as root (try: sudo $0)"
++}
++
++have_systemd() {
++  [ -z "$DESTDIR" ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]
++}
++
++need_systemd() {
++  have_systemd || fail "systemd is not running on this host; start the binaries manually (see SERVER_INSTALLATION.md)"
++}
++
++# Directory that holds the release binaries: <release>/bin next to deploy/.
++release_bin_dir() {
++  local d
++  for d in "$SCRIPT_DIR/../../bin" "$SCRIPT_DIR/../bin" "$SCRIPT_DIR/bin"; do
++    if [ -x "$d/veestadesk-hbbs" ]; then (cd "$d" && pwd); return 0; fi
++  done
++  return 1
++}
++
++public_key() {
++  local f="$DESTDIR$DATA_DIR/id_ed25519.pub"
++  [ -r "$f" ] && cat "$f"
++}
+diff --git a/deploy/linux/configure.sh b/deploy/linux/configure.sh
+new file mode 100755
+index 0000000..8c897c2
+--- /dev/null
++++ b/deploy/linux/configure.sh
+@@ -0,0 +1,62 @@
++#!/usr/bin/env bash
++# Show or change the Veesta Desk Server configuration.
++#
++#   configure.sh --show
++#   sudo configure.sh [--relay HOST[:PORT][,HOST...]] [--hbbs-port N] [--hbbr-port N]
++#                     [--key _|STRING] [--hbbs-args "..."] [--hbbr-args "..."] [--no-restart]
++#
++# The settings are stored in /etc/veestadesk-server/veestadesk-server.conf.
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++
++show() {
++  say "configuration file: $CONF_FILE"
++  if [ -r "$DESTDIR$CONF_FILE" ]; then grep -E '^[A-Z_]+=' "$DESTDIR$CONF_FILE" | sed 's/^/    /'; else say "  (missing or not readable)"; fi
++  if key="$(public_key)"; then
++    say "server public key: $key"
++    say "client settings:   ID server = <this host>   Key = $key"
++  else
++    say "server public key: not generated yet (it is created when veestadesk-hbbs first starts)"
++  fi
++}
++
++set_value() { # name value
++  local name="$1" value="$2" file="$DESTDIR$CONF_FILE"
++  case "$value" in *$'\n'*) fail "invalid value for $name" ;; esac
++  if grep -q "^$name=" "$file"; then
++    local tmp; tmp="$(mktemp)"
++    awk -v n="$name" -v v="$value" 'BEGIN{FS=OFS="="} $1==n {print n "=" v; next} {print}' "$file" > "$tmp"
++    cat "$tmp" > "$file"; rm -f "$tmp"
++  else
++    printf '%s=%s\n' "$name" "$value" >> "$file"
++  fi
++}
++
++[ $# -gt 0 ] || { show; exit 0; }
++RESTART=1; CHANGED=0
++ARGS=("$@")
++for a in "${ARGS[@]}"; do [ "$a" = "--show" ] && { show; exit 0; }; done
++need_root
++[ -f "$DESTDIR$CONF_FILE" ] || fail "$CONF_FILE not found; run install.sh first"
++is_port() { [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge 3 ] && [ "$1" -le 65533 ]; }
++while [ $# -gt 0 ]; do
++  case "$1" in
++    --relay) set_value RELAY_SERVERS "$2"; CHANGED=1; shift ;;
++    --hbbs-port) is_port "$2" || fail "invalid port: $2"; set_value HBBS_PORT "$2"; CHANGED=1; shift ;;
++    --hbbr-port) is_port "$2" || fail "invalid port: $2"; set_value HBBR_PORT "$2"; CHANGED=1; shift ;;
++    --key) [ -n "$2" ] || fail "an empty key disables the key check; use '_' for the generated key"
++           set_value KEY "$2"; CHANGED=1; shift ;;
++    --hbbs-args) set_value HBBS_EXTRA_ARGS "$2"; CHANGED=1; shift ;;
++    --hbbr-args) set_value HBBR_EXTRA_ARGS "$2"; CHANGED=1; shift ;;
++    --no-restart) RESTART=0 ;;
++    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
++    *) fail "unknown option: $1" ;;
++  esac; shift
++done
++[ "$CHANGED" -eq 1 ] || fail "nothing to change"
++show
++if [ "$RESTART" -eq 1 ] && have_systemd; then
++  systemctl restart "${SERVICES[@]}"
++  say "services restarted"
++else
++  say "restart the services to apply the change"
++fi
+diff --git a/deploy/linux/install.sh b/deploy/linux/install.sh
+new file mode 100755
+index 0000000..9e8709d
+--- /dev/null
++++ b/deploy/linux/install.sh
+@@ -0,0 +1,84 @@
++#!/usr/bin/env bash
++# Install Veesta Desk Server on a systemd-based Linux host.
++#
++#   sudo ./install.sh [--no-start] [--bin-dir DIR]
++#
++#   /opt/veestadesk-server/bin      veestadesk-hbbs, veestadesk-hbbr, veestadesk-utils
++#   /opt/veestadesk-server/deploy   these management scripts
++#   /etc/veestadesk-server          veestadesk-server.conf
++#   /var/lib/veestadesk-server      key pair and peer database
++#   /var/log/veestadesk-server      service logs
++#
++# The services run as the unprivileged system user "veestadesk". No firewall
++# rule and no other service is touched; open the ports yourself:
++#   TCP 21115-21119 and UDP 21116 (defaults).
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++START=1; BIN_DIR=""
++while [ $# -gt 0 ]; do
++  case "$1" in
++    --no-start) START=0 ;;
++    --bin-dir) BIN_DIR="$2"; shift ;;
++    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
++    *) fail "unknown option: $1" ;;
++  esac; shift
++done
++need_root
++[ -n "$BIN_DIR" ] || BIN_DIR="$(release_bin_dir)" || fail "release binaries not found; pass --bin-dir DIR"
++for b in "${BINARIES[@]}"; do [ -x "$BIN_DIR/$b" ] || fail "missing binary: $BIN_DIR/$b"; done
++
++if [ -z "$DESTDIR" ]; then
++  getent group "$SVC_GROUP" >/dev/null || groupadd --system "$SVC_GROUP"
++  if ! getent passwd "$SVC_USER" >/dev/null; then
++    useradd --system --gid "$SVC_GROUP" --home-dir "$DATA_DIR" --no-create-home \
++            --shell /usr/sbin/nologin --comment "Veesta Desk Server" "$SVC_USER"
++    say "created system user $SVC_USER"
++  fi
++fi
++
++install -d -m 0755 "$DESTDIR$PREFIX/bin" "$DESTDIR$PREFIX/deploy" "$DESTDIR$CONF_DIR"
++install -d -m 0750 "$DESTDIR$DATA_DIR" "$DESTDIR$LOG_DIR"
++for b in "${BINARIES[@]}"; do install -m 0755 "$BIN_DIR/$b" "$DESTDIR$PREFIX/bin/$b"; done
++install -m 0755 "$SCRIPT_DIR"/*.sh "$DESTDIR$PREFIX/deploy/"
++install -m 0644 "$SCRIPT_DIR/veestadesk-server.conf" "$DESTDIR$PREFIX/deploy/veestadesk-server.conf.default"
++for doc in LICENSE README.md NOTICE.md; do
++  for d in "$SCRIPT_DIR/../.." "$SCRIPT_DIR/.."; do
++    if [ -f "$d/$doc" ]; then install -m 0644 "$d/$doc" "$DESTDIR$PREFIX/$doc"; break; fi
++  done
++done
++if [ ! -f "$DESTDIR$CONF_FILE" ]; then
++  install -m 0640 "$SCRIPT_DIR/veestadesk-server.conf" "$DESTDIR$CONF_FILE"
++  say "wrote default configuration $CONF_FILE"
++else
++  say "kept existing configuration $CONF_FILE"
++fi
++if [ -z "$DESTDIR" ]; then
++  chown -R "$SVC_USER:$SVC_GROUP" "$DATA_DIR" "$LOG_DIR"
++  chown "root:$SVC_GROUP" "$CONF_FILE"
++fi
++
++UNIT_SRC=""
++for d in "$SCRIPT_DIR/../../systemd" "$SCRIPT_DIR/../systemd" "$SCRIPT_DIR/systemd"; do
++  [ -f "$d/veestadesk-hbbs.service" ] && UNIT_SRC="$d" && break
++done
++[ -n "$UNIT_SRC" ] || fail "systemd unit files not found"
++install -d -m 0755 "$DESTDIR$UNIT_DIR"
++for u in "${SERVICES[@]}"; do install -m 0644 "$UNIT_SRC/$u" "$DESTDIR$UNIT_DIR/$u"; done
++
++"$DESTDIR$PREFIX/bin/veestadesk-hbbs" --version
++"$DESTDIR$PREFIX/bin/veestadesk-hbbr" --version
++
++if have_systemd; then
++  systemctl daemon-reload
++  systemctl enable "${SERVICES[@]}"
++  if [ "$START" -eq 1 ]; then
++    systemctl restart "${SERVICES[@]}"
++    sleep 2
++    systemctl --no-pager --lines=0 status "${SERVICES[@]}" || true
++    if key="$(public_key)"; then
++      say "server public key (enter it as 'Key' in the clients): $key"
++    fi
++  fi
++else
++  say "systemd is not running here: units were installed but not started"
++fi
++say "installed. Next: $PREFIX/deploy/configure.sh --show"
+diff --git a/deploy/linux/logs.sh b/deploy/linux/logs.sh
+new file mode 100755
+index 0000000..f35d8f5
+--- /dev/null
++++ b/deploy/linux/logs.sh
+@@ -0,0 +1,22 @@
++#!/usr/bin/env bash
++# View the Veesta Desk Server logs.
++#   logs.sh [-f] [-n LINES] [hbbs|hbbr|all]
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++FOLLOW=0; LINES=100; WHAT=all
++while [ $# -gt 0 ]; do
++  case "$1" in
++    -f|--follow) FOLLOW=1 ;;
++    -n) LINES="$2"; shift ;;
++    hbbs|hbbr|all) WHAT="$1" ;;
++    -h|--help) sed -n '2,3p' "$0"; exit 0 ;;
++    *) fail "unknown option: $1" ;;
++  esac; shift
++done
++files=()
++for n in hbbs hbbr; do
++  if [ "$WHAT" = all ] || [ "$WHAT" = "$n" ]; then
++    for ext in log error; do [ -f "$LOG_DIR/$n.$ext" ] && files+=("$LOG_DIR/$n.$ext"); done
++  fi
++done
++[ ${#files[@]} -gt 0 ] || fail "no log files in $LOG_DIR yet (are the services started? are you root?)"
++if [ "$FOLLOW" -eq 1 ]; then exec tail -n "$LINES" -F "${files[@]}"; else exec tail -n "$LINES" "${files[@]}"; fi
+diff --git a/deploy/linux/restart.sh b/deploy/linux/restart.sh
+new file mode 100755
+index 0000000..e9be35b
+--- /dev/null
++++ b/deploy/linux/restart.sh
+@@ -0,0 +1,7 @@
++#!/usr/bin/env bash
++# Restart the Veesta Desk Server services (veestadesk-hbbs, veestadesk-hbbr).
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++need_root; need_systemd
++systemctl restart "${SERVICES[@]}"
++say "restart requested for: ${SERVICES[*]}"
++systemctl --no-pager --lines=0 status "${SERVICES[@]}" || true
+diff --git a/deploy/linux/start.sh b/deploy/linux/start.sh
+new file mode 100755
+index 0000000..725aa53
+--- /dev/null
++++ b/deploy/linux/start.sh
+@@ -0,0 +1,7 @@
++#!/usr/bin/env bash
++# Start the Veesta Desk Server services (veestadesk-hbbs, veestadesk-hbbr).
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++need_root; need_systemd
++systemctl start "${SERVICES[@]}"
++say "start requested for: ${SERVICES[*]}"
++systemctl --no-pager --lines=0 status "${SERVICES[@]}" || true
+diff --git a/deploy/linux/status.sh b/deploy/linux/status.sh
+new file mode 100755
+index 0000000..6e50265
+--- /dev/null
++++ b/deploy/linux/status.sh
+@@ -0,0 +1,19 @@
++#!/usr/bin/env bash
++# Show the state of the Veesta Desk Server services, ports and key.
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++for b in veestadesk-hbbs veestadesk-hbbr; do
++  if [ -x "$PREFIX/bin/$b" ]; then "$PREFIX/bin/$b" --version; else say "$b is not installed"; fi
++done
++if have_systemd; then
++  for s in "${SERVICES[@]}"; do
++    printf '%-28s active=%s enabled=%s\n' "$s" "$(systemctl is-active "$s" 2>/dev/null || true)" "$(systemctl is-enabled "$s" 2>/dev/null || true)"
++  done
++else
++  say "systemd is not running on this host"
++  pgrep -a -f 'veestadesk-hbb[sr]' || say "no veestadesk-hbbs / veestadesk-hbbr process found"
++fi
++if command -v ss >/dev/null 2>&1; then
++  say "listening sockets:"
++  ss -H -tulnp 2>/dev/null | grep -E 'veestadesk-hbb' | sed 's/^/    /' || say "    (none)"
++fi
++if key="$(public_key 2>/dev/null)"; then say "server public key: $key"; fi
+diff --git a/deploy/linux/stop.sh b/deploy/linux/stop.sh
+new file mode 100755
+index 0000000..0a7dc7d
+--- /dev/null
++++ b/deploy/linux/stop.sh
+@@ -0,0 +1,7 @@
++#!/usr/bin/env bash
++# Stop the Veesta Desk Server services (veestadesk-hbbs, veestadesk-hbbr).
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++need_root; need_systemd
++systemctl stop "${SERVICES[@]}"
++say "stop requested for: ${SERVICES[*]}"
++systemctl --no-pager --lines=0 status "${SERVICES[@]}" || true
+diff --git a/deploy/linux/uninstall.sh b/deploy/linux/uninstall.sh
+new file mode 100755
+index 0000000..72a9e3e
+--- /dev/null
++++ b/deploy/linux/uninstall.sh
+@@ -0,0 +1,30 @@
++#!/usr/bin/env bash
++# Remove Veesta Desk Server.
++#   sudo uninstall.sh [--purge]
++# Without --purge the configuration, key pair, database and logs are kept.
++# --purge also deletes them and the "veestadesk" system user.
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++PURGE=0
++while [ $# -gt 0 ]; do
++  case "$1" in
++    --purge) PURGE=1 ;;
++    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
++    *) fail "unknown option: $1" ;;
++  esac; shift
++done
++need_root
++if have_systemd; then
++  systemctl disable --now "${SERVICES[@]}" 2>/dev/null || true
++fi
++for u in "${SERVICES[@]}"; do rm -f "$DESTDIR$UNIT_DIR/$u"; done
++have_systemd && systemctl daemon-reload
++# bash has already read this script, so removing its own directory is safe.
++rm -rf "$DESTDIR$PREFIX"
++say "removed $PREFIX and the service units"
++if [ "$PURGE" -eq 1 ]; then
++  rm -rf "$DESTDIR$CONF_DIR" "$DESTDIR$DATA_DIR" "$DESTDIR$LOG_DIR"
++  if [ -z "$DESTDIR" ] && getent passwd "$SVC_USER" >/dev/null; then userdel "$SVC_USER" 2>/dev/null || true; fi
++  say "purged configuration, data, logs and the $SVC_USER user (backups in $BACKUP_DIR are kept)"
++else
++  say "kept $CONF_DIR, $DATA_DIR and $LOG_DIR (use --purge to delete them)"
++fi
+diff --git a/deploy/linux/update.sh b/deploy/linux/update.sh
+new file mode 100755
+index 0000000..f80fd7c
+--- /dev/null
++++ b/deploy/linux/update.sh
+@@ -0,0 +1,37 @@
++#!/usr/bin/env bash
++# Update Veesta Desk Server to the binaries of another release.
++#   sudo update.sh [--bin-dir DIR]      (default: the bin/ directory of the release this script came from)
++# Makes a backup, replaces the binaries, restarts the services and rolls back
++# if they do not come up. Configuration and data are not changed.
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++BIN_DIR=""
++while [ $# -gt 0 ]; do
++  case "$1" in
++    --bin-dir) BIN_DIR="$2"; shift ;;
++    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
++    *) fail "unknown option: $1" ;;
++  esac; shift
++done
++need_root
++[ -n "$BIN_DIR" ] || BIN_DIR="$(release_bin_dir)" || fail "release binaries not found; pass --bin-dir DIR"
++[ -d "$DESTDIR$PREFIX/bin" ] || fail "Veesta Desk Server is not installed in $PREFIX"
++for b in "${BINARIES[@]}"; do [ -x "$BIN_DIR/$b" ] || fail "missing binary: $BIN_DIR/$b"; done
++[ "$(cd "$BIN_DIR" && pwd)" != "$(cd "$DESTDIR$PREFIX/bin" && pwd)" ] || fail "--bin-dir is the installed directory itself"
++say "installed: $("$DESTDIR$PREFIX/bin/veestadesk-hbbs" --version)   new: $("$BIN_DIR/veestadesk-hbbs" --version)"
++"$SCRIPT_DIR/backup.sh"
++have_systemd && systemctl stop "${SERVICES[@]}"
++for b in "${BINARIES[@]}"; do
++  cp -p "$DESTDIR$PREFIX/bin/$b" "$DESTDIR$PREFIX/bin/$b.previous"
++  install -m 0755 "$BIN_DIR/$b" "$DESTDIR$PREFIX/bin/$b"
++done
++if have_systemd; then
++  systemctl start "${SERVICES[@]}"; sleep 3
++  if ! systemctl is-active --quiet "${SERVICES[@]}"; then
++    say "services did not start with the new binaries; rolling back"
++    systemctl stop "${SERVICES[@]}" || true
++    for b in "${BINARIES[@]}"; do mv -f "$DESTDIR$PREFIX/bin/$b.previous" "$DESTDIR$PREFIX/bin/$b"; done
++    systemctl start "${SERVICES[@]}"
++    fail "update rolled back"
++  fi
++fi
++say "updated to $("$DESTDIR$PREFIX/bin/veestadesk-hbbs" --version) (previous binaries kept as *.previous)"
+diff --git a/deploy/linux/veestadesk-server.conf b/deploy/linux/veestadesk-server.conf
+new file mode 100644
+index 0000000..95243ff
+--- /dev/null
++++ b/deploy/linux/veestadesk-server.conf
+@@ -0,0 +1,28 @@
++# Veesta Desk Server configuration
++# Read by veestadesk-hbbs.service and veestadesk-hbbr.service (systemd
++# EnvironmentFile syntax: NAME=value, no quotes needed, no shell expansion).
++# Apply changes with:  /opt/veestadesk-server/deploy/restart.sh
++
++# TCP/UDP port of the ID/rendezvous server. It also uses PORT-1 (NAT test)
++# and PORT+2 (WebSocket), i.e. 21115-21116 and 21118 by default.
++HBBS_PORT=21116
++
++# TCP port of the relay server. It also uses PORT+2 (WebSocket), 21119 by default.
++HBBR_PORT=21117
++
++# Relay server(s) announced to clients, comma separated: host or host:port.
++# Leave empty when the relay runs on the same host as the ID server; clients
++# then use the ID server's address.
++RELAY_SERVERS=
++
++# Access key.
++#   _        (default) only clients that know this server's public key may
++#            connect. The key pair is generated on first start in
++#            /var/lib/veestadesk-server/id_ed25519{,.pub}.
++#   <string> require exactly this key string instead.
++# Do not leave this empty: that disables the key check.
++KEY=_
++
++# Extra command line options (see `veestadesk-hbbs --help` / `veestadesk-hbbr --help`).
++HBBS_EXTRA_ARGS=
++HBBR_EXTRA_ARGS=
+diff --git a/rcd/rustdesk-hbbr b/rcd/rustdesk-hbbr
+deleted file mode 100644
+index d129ea3..0000000
+--- a/rcd/rustdesk-hbbr
++++ /dev/null
+@@ -1,65 +0,0 @@
+-#!/bin/sh
+-
+-# PROVIDE: rustdesk_hbbr
+-# REQUIRE: LOGIN
+-# KEYWORD: shutdown
+-#
+-# Add the following lines to /etc/rc.conf.local or /etc/rc.conf
+-# to enable this service:
+-#
+-# rustdesk_hbbr_enable (bool):            Set to NO by default.
+-#               Set it to YES to enable rustdesk_hbbr.
+-# rustdesk_hbbr_args (string):            Set extra arguments to pass to rustdesk_hbbr
+-#               Default is "-k _".
+-# rustdesk_hbbr_user (string):            Set user that rustdesk_hbbr will run under
+-#               Default is "root".
+-# rustdesk_hbbr_group (string):           Set group that rustdesk_hbbr will run under
+-#               Default is "wheel".
+-
+-. /etc/rc.subr
+-
+-name=rustdesk_hbbr
+-desc="Rustdesk Relay Server"
+-rcvar=rustdesk_hbbr_enable
+-
+-load_rc_config $name
+-
+-: ${rustdesk_hbbr_enable:=NO}
+-: ${rustdesk_hbbr_args="-k _"}
+-: ${rustdesk_hbbr_user:=rustdesk}
+-: ${rustdesk_hbbr_group:=rustdesk}
+-
+-pidfile=/var/run/rustdesk_hbbr.pid
+-command=/usr/sbin/daemon
+-procname=/usr/local/sbin/hbbr
+-rustdesk_hbbr_chdir=/var/db/rustdesk-server
+-command_args="-p ${pidfile} -o /var/log/rustdesk-hbbr.log ${procname} ${rustdesk_hbbr_args}"
+-## If you want the daemon do its log over syslog comment out the above line and remove the comment from the below replacement
+-#command_args="-p ${pidfile} -T ${name} ${procname} ${rustdesk_hbbr_args}"
+-
+-start_precmd=rustdesk_hbbr_startprecmd
+-
+-rustdesk_hbbr_startprecmd()
+-{
+-    if [ -e ${pidfile} ]; then
+-        chown ${rustdesk_hbbr_user}:${rustdesk_hbbr_group} ${pidfile};
+-    else
+-        install -o ${rustdesk_hbbr_user} -g ${rustdesk_hbbr_group} /dev/null ${pidfile};
+-    fi
+-    if [ -e ${rustdesk_hbbr_chdir} ]; then
+-        chown -R ${rustdesk_hbbr_user}:${rustdesk_hbbr_group} ${rustdesk_hbbr_chdir};
+-        chmod -R 770 ${rustdesk_hbbr_chdir};
+-    else
+-        mkdir -m 770 ${rustdesk_hbbr_chdir};
+-        chown ${rustdesk_hbbr_user}:${rustdesk_hbbr_group} ${rustdesk_hbbr_chdir};
+-    fi
+-    if [ -e /var/log/rustdesk-hbbr.log ]; then
+-        chown -R ${rustdesk_hbbr_user}:${rustdesk_hbbr_group} /var/log/rustdesk-hbbr.log;
+-        chmod 660 /var/log/rustdesk-hbbr.log;
+-    else
+-        install -o ${rustdesk_hbbr_user} -g ${rustdesk_hbbr_group} /dev/null /var/log/rustdesk-hbbr.log;
+-        chmod 660 /var/log/rustdesk-hbbr.log;
+-    fi
+-}
+-
+-run_rc_command "$1"
+diff --git a/rcd/rustdesk-hbbs b/rcd/rustdesk-hbbs
+deleted file mode 100644
+index 611f8e9..0000000
+--- a/rcd/rustdesk-hbbs
++++ /dev/null
+@@ -1,68 +0,0 @@
+-#!/bin/sh
+-
+-# PROVIDE: rustdesk_hbbs
+-# REQUIRE: LOGIN
+-# KEYWORD: shutdown
+-#
+-# Add the following lines to /etc/rc.conf.local or /etc/rc.conf
+-# to enable this service:
+-#
+-# rustdesk_hbbs_enable (bool):            Set to NO by default.
+-#               Set it to YES to enable rustdesk_hbbs.
+-# rustdesk_hbbs_ip (string):              Set IP address/hostname of relay server to use
+-#               Defaults to "127.0.0.1", please replace with your server hostname/IP.
+-# rustdesk_hbbs_args (string):            Set extra arguments to pass to rustdesk_hbbs
+-#               Default is "-r ${rustdesk_hbbs_ip} -k _".
+-# rustdesk_hbbs_user (string):            Set user that rustdesk_hbbs will run under
+-#               Default is "root".
+-# rustdesk_hbbs_group (string):           Set group that rustdesk_hbbs will run under
+-#               Default is "wheel".
+-
+-. /etc/rc.subr
+-
+-name=rustdesk_hbbs
+-desc="Rustdesk ID/Rendezvous Server"
+-rcvar=rustdesk_hbbs_enable
+-
+-load_rc_config $name
+-
+-: ${rustdesk_hbbs_enable:=NO}
+-: ${rustdesk_hbbs_ip:=127.0.0.1}
+-: ${rustdesk_hbbs_args="-r ${rustdesk_hbbs_ip} -k _"}
+-: ${rustdesk_hbbs_user:=rustdesk}
+-: ${rustdesk_hbbs_group:=rustdesk}
+-
+-pidfile=/var/run/rustdesk_hbbs.pid
+-command=/usr/sbin/daemon
+-procname=/usr/local/sbin/hbbs
+-rustdesk_hbbs_chdir=/var/db/rustdesk-server
+-command_args="-p ${pidfile} -o /var/log/rustdesk-hbbs.log ${procname} ${rustdesk_hbbs_args}"
+-## If you want the daemon to do its log over syslog, comment out the above line and remove the comment from the below replacement
+-#command_args="-p ${pidfile} -T ${name} ${procname} ${rustdesk_hbbs_args}"
+-
+-start_precmd=rustdesk_hbbs_startprecmd
+-
+-rustdesk_hbbs_startprecmd()
+-{
+-    if [ -e ${pidfile} ]; then
+-        chown ${rustdesk_hbbs_user}:${rustdesk_hbbs_group} ${pidfile};
+-    else
+-        install -o ${rustdesk_hbbs_user} -g ${rustdesk_hbbs_group} /dev/null ${pidfile};
+-    fi
+-    if [ -e ${rustdesk_hbbs_chdir} ]; then
+-        chown -R ${rustdesk_hbbs_user}:${rustdesk_hbbs_group} ${rustdesk_hbbs_chdir};
+-        chmod -R 770 ${rustdesk_hbbs_chdir};
+-    else
+-        mkdir -m 770 ${rustdesk_hbbs_chdir};
+-        chown ${rustdesk_hbbs_user}:${rustdesk_hbbs_group} ${rustdesk_hbbs_chdir};
+-    fi
+-    if [ -e /var/log/rustdesk-hbbs.log ]; then
+-        chown -R ${rustdesk_hbbs_user}:${rustdesk_hbbs_group} /var/log/rustdesk-hbbs.log;
+-        chmod 660 /var/log/rustdesk-hbbs.log;
+-    else
+-        install -o ${rustdesk_hbbs_user} -g ${rustdesk_hbbs_group} /dev/null /var/log/rustdesk-hbbs.log;
+-        chmod 660 /var/log/rustdesk-hbbs.log;
+-    fi
+-}
+-
+-run_rc_command "$1"
+diff --git a/rcd/veestadesk-hbbr b/rcd/veestadesk-hbbr
+new file mode 100644
+index 0000000..1dfb1b5
+--- /dev/null
++++ b/rcd/veestadesk-hbbr
+@@ -0,0 +1,65 @@
++#!/bin/sh
++
++# PROVIDE: veestadesk_hbbr
++# REQUIRE: LOGIN
++# KEYWORD: shutdown
++#
++# Add the following lines to /etc/rc.conf.local or /etc/rc.conf
++# to enable this service:
++#
++# veestadesk_hbbr_enable (bool):            Set to NO by default.
++#               Set it to YES to enable veestadesk_hbbr.
++# veestadesk_hbbr_args (string):            Set extra arguments to pass to veestadesk_hbbr
++#               Default is "-k _".
++# veestadesk_hbbr_user (string):            Set user that veestadesk_hbbr will run under
++#               Default is "root".
++# veestadesk_hbbr_group (string):           Set group that veestadesk_hbbr will run under
++#               Default is "wheel".
++
++. /etc/rc.subr
++
++name=veestadesk_hbbr
++desc="Veesta Desk Relay Server"
++rcvar=veestadesk_hbbr_enable
++
++load_rc_config $name
++
++: ${veestadesk_hbbr_enable:=NO}
++: ${veestadesk_hbbr_args="-k _"}
++: ${veestadesk_hbbr_user:=veestadesk}
++: ${veestadesk_hbbr_group:=veestadesk}
++
++pidfile=/var/run/veestadesk_hbbr.pid
++command=/usr/sbin/daemon
++procname=/usr/local/sbin/hbbr
++veestadesk_hbbr_chdir=/var/db/veestadesk-server
++command_args="-p ${pidfile} -o /var/log/veestadesk-hbbr.log ${procname} ${veestadesk_hbbr_args}"
++## If you want the daemon do its log over syslog comment out the above line and remove the comment from the below replacement
++#command_args="-p ${pidfile} -T ${name} ${procname} ${veestadesk_hbbr_args}"
++
++start_precmd=veestadesk_hbbr_startprecmd
++
++veestadesk_hbbr_startprecmd()
++{
++    if [ -e ${pidfile} ]; then
++        chown ${veestadesk_hbbr_user}:${veestadesk_hbbr_group} ${pidfile};
++    else
++        install -o ${veestadesk_hbbr_user} -g ${veestadesk_hbbr_group} /dev/null ${pidfile};
++    fi
++    if [ -e ${veestadesk_hbbr_chdir} ]; then
++        chown -R ${veestadesk_hbbr_user}:${veestadesk_hbbr_group} ${veestadesk_hbbr_chdir};
++        chmod -R 770 ${veestadesk_hbbr_chdir};
++    else
++        mkdir -m 770 ${veestadesk_hbbr_chdir};
++        chown ${veestadesk_hbbr_user}:${veestadesk_hbbr_group} ${veestadesk_hbbr_chdir};
++    fi
++    if [ -e /var/log/veestadesk-hbbr.log ]; then
++        chown -R ${veestadesk_hbbr_user}:${veestadesk_hbbr_group} /var/log/veestadesk-hbbr.log;
++        chmod 660 /var/log/veestadesk-hbbr.log;
++    else
++        install -o ${veestadesk_hbbr_user} -g ${veestadesk_hbbr_group} /dev/null /var/log/veestadesk-hbbr.log;
++        chmod 660 /var/log/veestadesk-hbbr.log;
++    fi
++}
++
++run_rc_command "$1"
+diff --git a/rcd/veestadesk-hbbs b/rcd/veestadesk-hbbs
+new file mode 100644
+index 0000000..65837c5
+--- /dev/null
++++ b/rcd/veestadesk-hbbs
+@@ -0,0 +1,68 @@
++#!/bin/sh
++
++# PROVIDE: veestadesk_hbbs
++# REQUIRE: LOGIN
++# KEYWORD: shutdown
++#
++# Add the following lines to /etc/rc.conf.local or /etc/rc.conf
++# to enable this service:
++#
++# veestadesk_hbbs_enable (bool):            Set to NO by default.
++#               Set it to YES to enable veestadesk_hbbs.
++# veestadesk_hbbs_ip (string):              Set IP address/hostname of relay server to use
++#               Defaults to "127.0.0.1", please replace with your server hostname/IP.
++# veestadesk_hbbs_args (string):            Set extra arguments to pass to veestadesk_hbbs
++#               Default is "-r ${veestadesk_hbbs_ip} -k _".
++# veestadesk_hbbs_user (string):            Set user that veestadesk_hbbs will run under
++#               Default is "root".
++# veestadesk_hbbs_group (string):           Set group that veestadesk_hbbs will run under
++#               Default is "wheel".
++
++. /etc/rc.subr
++
++name=veestadesk_hbbs
++desc="Veesta Desk ID/Rendezvous Server"
++rcvar=veestadesk_hbbs_enable
++
++load_rc_config $name
++
++: ${veestadesk_hbbs_enable:=NO}
++: ${veestadesk_hbbs_ip:=127.0.0.1}
++: ${veestadesk_hbbs_args="-r ${veestadesk_hbbs_ip} -k _"}
++: ${veestadesk_hbbs_user:=veestadesk}
++: ${veestadesk_hbbs_group:=veestadesk}
++
++pidfile=/var/run/veestadesk_hbbs.pid
++command=/usr/sbin/daemon
++procname=/usr/local/sbin/hbbs
++veestadesk_hbbs_chdir=/var/db/veestadesk-server
++command_args="-p ${pidfile} -o /var/log/veestadesk-hbbs.log ${procname} ${veestadesk_hbbs_args}"
++## If you want the daemon to do its log over syslog, comment out the above line and remove the comment from the below replacement
++#command_args="-p ${pidfile} -T ${name} ${procname} ${veestadesk_hbbs_args}"
++
++start_precmd=veestadesk_hbbs_startprecmd
++
++veestadesk_hbbs_startprecmd()
++{
++    if [ -e ${pidfile} ]; then
++        chown ${veestadesk_hbbs_user}:${veestadesk_hbbs_group} ${pidfile};
++    else
++        install -o ${veestadesk_hbbs_user} -g ${veestadesk_hbbs_group} /dev/null ${pidfile};
++    fi
++    if [ -e ${veestadesk_hbbs_chdir} ]; then
++        chown -R ${veestadesk_hbbs_user}:${veestadesk_hbbs_group} ${veestadesk_hbbs_chdir};
++        chmod -R 770 ${veestadesk_hbbs_chdir};
++    else
++        mkdir -m 770 ${veestadesk_hbbs_chdir};
++        chown ${veestadesk_hbbs_user}:${veestadesk_hbbs_group} ${veestadesk_hbbs_chdir};
++    fi
++    if [ -e /var/log/veestadesk-hbbs.log ]; then
++        chown -R ${veestadesk_hbbs_user}:${veestadesk_hbbs_group} /var/log/veestadesk-hbbs.log;
++        chmod 660 /var/log/veestadesk-hbbs.log;
++    else
++        install -o ${veestadesk_hbbs_user} -g ${veestadesk_hbbs_group} /dev/null /var/log/veestadesk-hbbs.log;
++        chmod 660 /var/log/veestadesk-hbbs.log;
++    fi
++}
++
++run_rc_command "$1"
+diff --git a/systemd/rustdesk-hbbr.service b/systemd/rustdesk-hbbr.service
+deleted file mode 100644
+index e8309a4..0000000
+--- a/systemd/rustdesk-hbbr.service
++++ /dev/null
+@@ -1,20 +0,0 @@
+-
+-[Unit]
+-Description=Rustdesk Relay Server
+-
+-[Service]
+-Type=simple
+-LimitNOFILE=1000000
+-ExecStart=/usr/bin/hbbr
+-WorkingDirectory=/var/lib/rustdesk-server/
+-User=
+-Group=
+-Restart=always
+-StandardOutput=append:/var/log/rustdesk-server/hbbr.log
+-StandardError=append:/var/log/rustdesk-server/hbbr.error
+-# Restart service after 10 seconds if node service crashes
+-RestartSec=10
+-
+-[Install]
+-WantedBy=multi-user.target
+-
+diff --git a/systemd/rustdesk-hbbs.service b/systemd/rustdesk-hbbs.service
+deleted file mode 100644
+index 248a6a4..0000000
+--- a/systemd/rustdesk-hbbs.service
++++ /dev/null
+@@ -1,20 +0,0 @@
+-
+-[Unit]
+-Description=Rustdesk Signal Server
+-
+-[Service]
+-Type=simple
+-LimitNOFILE=1000000
+-ExecStart=/usr/bin/hbbs
+-WorkingDirectory=/var/lib/rustdesk-server/
+-User=
+-Group=
+-Restart=always
+-StandardOutput=append:/var/log/rustdesk-server/hbbs.log
+-StandardError=append:/var/log/rustdesk-server/hbbs.error
+-# Restart service after 10 seconds if node service crashes
+-RestartSec=10
+-
+-[Install]
+-WantedBy=multi-user.target
+-
+diff --git a/systemd/veestadesk-hbbr.service b/systemd/veestadesk-hbbr.service
+new file mode 100644
+index 0000000..97cd9c2
+--- /dev/null
++++ b/systemd/veestadesk-hbbr.service
+@@ -0,0 +1,37 @@
++[Unit]
++Description=Veesta Desk Relay Server
++After=network-online.target
++Wants=network-online.target
++
++[Service]
++Type=simple
++User=veestadesk
++Group=veestadesk
++# Defaults; /etc/veestadesk-server/veestadesk-server.conf overrides them.
++Environment=HBBR_PORT=21117 KEY=_ HBBR_EXTRA_ARGS=
++EnvironmentFile=-/etc/veestadesk-server/veestadesk-server.conf
++# Shares the key pair generated by veestadesk-hbbs in the state directory.
++StateDirectory=veestadesk-server
++StateDirectoryMode=0750
++LogsDirectory=veestadesk-server
++LogsDirectoryMode=0750
++WorkingDirectory=/var/lib/veestadesk-server
++ExecStart=/opt/veestadesk-server/bin/veestadesk-hbbr -p ${HBBR_PORT} -k ${KEY} $HBBR_EXTRA_ARGS
++StandardOutput=append:/var/log/veestadesk-server/hbbr.log
++StandardError=append:/var/log/veestadesk-server/hbbr.error
++LimitNOFILE=1000000
++# Key pair and database are created private to the service user. (Upstream
++# 1.1.16 writes id_ed25519 with the process umask; 0077 makes that 0600.)
++UMask=0077
++Restart=always
++RestartSec=10
++NoNewPrivileges=yes
++PrivateTmp=yes
++ProtectSystem=strict
++ProtectHome=yes
++ProtectKernelTunables=yes
++ProtectControlGroups=yes
++RestrictSUIDSGID=yes
++
++[Install]
++WantedBy=multi-user.target
+diff --git a/systemd/veestadesk-hbbs.service b/systemd/veestadesk-hbbs.service
+new file mode 100644
+index 0000000..6b83399
+--- /dev/null
++++ b/systemd/veestadesk-hbbs.service
+@@ -0,0 +1,38 @@
++[Unit]
++Description=Veesta Desk ID/Rendezvous Server
++After=network-online.target
++Wants=network-online.target
++
++[Service]
++Type=simple
++User=veestadesk
++Group=veestadesk
++# Defaults; /etc/veestadesk-server/veestadesk-server.conf overrides them.
++Environment=HBBS_PORT=21116 KEY=_ RELAY_SERVERS= HBBS_EXTRA_ARGS=
++EnvironmentFile=-/etc/veestadesk-server/veestadesk-server.conf
++# The key pair (id_ed25519, id_ed25519.pub) and the peer database live here.
++StateDirectory=veestadesk-server
++StateDirectoryMode=0750
++LogsDirectory=veestadesk-server
++LogsDirectoryMode=0750
++WorkingDirectory=/var/lib/veestadesk-server
++ExecStart=/opt/veestadesk-server/bin/veestadesk-hbbs -p ${HBBS_PORT} -k ${KEY} -r ${RELAY_SERVERS} $HBBS_EXTRA_ARGS
++StandardOutput=append:/var/log/veestadesk-server/hbbs.log
++StandardError=append:/var/log/veestadesk-server/hbbs.error
++LimitNOFILE=1000000
++# Key pair and database are created private to the service user. (Upstream
++# 1.1.16 writes id_ed25519 with the process umask; 0077 makes that 0600.)
++UMask=0077
++Restart=always
++RestartSec=10
++# Sandboxing: the server only needs its state directory and the network.
++NoNewPrivileges=yes
++PrivateTmp=yes
++ProtectSystem=strict
++ProtectHome=yes
++ProtectKernelTunables=yes
++ProtectControlGroups=yes
++RestrictSUIDSGID=yes
++
++[Install]
++WantedBy=multi-user.target
+-- 
+2.43.0
+

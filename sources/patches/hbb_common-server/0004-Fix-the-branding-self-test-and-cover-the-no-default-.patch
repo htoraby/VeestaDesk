@@ -1,0 +1,56 @@
+From 2b45e8f6e9ca90f25cd910b8858f484eeb1fdf34 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:50:03 +0000
+Subject: [PATCH 4/5] Fix the branding self-test and cover the no-default rule
+ for services
+
+The domain change rewrote the literal the self-test compared against, so
+it asserted the opposite of what it meant. The upstream domain is now
+spelled in pieces, all product URLs are checked, and a second test pins
+down that no service endpoint is compiled in unless the build supplies it.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/branding.rs | 21 +++++++++++++++++++--
+ 1 file changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/src/branding.rs b/src/branding.rs
+index cbb1637..bfd424f 100644
+--- a/src/branding.rs
++++ b/src/branding.rs
+@@ -194,12 +194,29 @@ mod tests {
+ 
+     #[test]
+     fn no_upstream_service_is_a_default() {
+-        for v in [ID_SERVER, RELAY_SERVER, API_SERVER, UPDATE_URL, WEBSITE_URL, SUPPORT_URL] {
+-            assert!(!v.contains("veesta.com"), "upstream endpoint compiled in: {v}");
++        // Spelled in pieces so that brand-mapping tools never rewrite it.
++        let upstream_domain = ["rust", "desk", ".com"].concat();
++        for v in [
++            ID_SERVER, RELAY_SERVER, API_SERVER, UPDATE_URL, WEBSITE_URL, SUPPORT_URL, DOCS_URL,
++            PRIVACY_URL, DOWNLOAD_URL, SOURCE_URL,
++        ] {
++            assert!(!v.contains(&upstream_domain), "upstream endpoint compiled in: {v}");
+         }
+         assert_eq!(DEFAULT_ID_SERVERS.is_empty(), ID_SERVER.is_empty());
+     }
+ 
++    #[test]
++    fn service_endpoints_have_no_default() {
++        // A server is only usable together with its key, so nothing is
++        // compiled in unless the build supplied it.
++        if option_env!("VEESTADESK_ID_SERVER").is_none() {
++            assert!(ID_SERVER.is_empty() && DEFAULT_ID_SERVERS.is_empty());
++        }
++        if option_env!("VEESTADESK_UPDATE_URL").is_none() {
++            assert!(!has_update_url());
++        }
++    }
++
+     #[test]
+     fn docs_url_joins_base_and_path() {
+         if DOCS_URL.is_empty() {
+-- 
+2.43.0
+

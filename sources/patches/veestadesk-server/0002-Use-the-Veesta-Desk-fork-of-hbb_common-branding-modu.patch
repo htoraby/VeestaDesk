@@ -1,0 +1,25 @@
+From 97f619213f3b05466a9b87155c1792df73befe41 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:42:14 +0000
+Subject: [PATCH 2/8] Use the Veesta Desk fork of hbb_common (branding module)
+
+The fork adds hbb_common::branding, the single definition of the product
+names and of the build-time endpoints, and removes the upstream public
+server defaults. Protocol definitions are unchanged.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ libs/hbb_common | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/libs/hbb_common b/libs/hbb_common
+index 83419b6..6b6557d 160000
+--- a/libs/hbb_common
++++ b/libs/hbb_common
+@@ -1 +1 @@
+-Subproject commit 83419b6549636ee39dacef7776c473f5802e08d6
++Subproject commit 6b6557d65e4cf4930184bbb271c0d9356f7b5072
+-- 
+2.43.0
+

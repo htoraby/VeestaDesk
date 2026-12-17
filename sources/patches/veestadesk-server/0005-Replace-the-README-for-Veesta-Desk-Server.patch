@@ -1,0 +1,146 @@
+From d2339bf1d2330cf9e1e7a9224bf9b495afb93b70 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:42:14 +0000
+Subject: [PATCH 5/8] Replace the README for Veesta Desk Server
+
+States that this is a modified version of RustDesk Server and documents
+the programs, ports, key handling, installation layout and options.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ README.md | 107 +++++++++++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 89 insertions(+), 18 deletions(-)
+
+diff --git a/README.md b/README.md
+index def4226..32c979b 100644
+--- a/README.md
++++ b/README.md
+@@ -1,35 +1,106 @@
+-# RustDesk Server Program
++# Veesta Desk Server
+ 
+-[![build](https://github.com/rustdesk/rustdesk-server/actions/workflows/build.yaml/badge.svg)](https://github.com/rustdesk/rustdesk-server/actions/workflows/build.yaml)
++Self-hosted server for [Veesta Desk](../veestadesk) remote desktop clients.
++It consists of three programs:
+ 
+-[**Download**](https://github.com/rustdesk/rustdesk-server/releases)
++| Program | Purpose | Default ports |
++| --- | --- | --- |
++| `veestadesk-hbbs` | **Veesta Desk ID / Rendezvous Server** — registers clients, brokers connections, helps with NAT traversal | TCP 21115, 21116, 21118; UDP 21116 |
++| `veestadesk-hbbr` | **Veesta Desk Relay Server** — relays sessions that cannot connect directly | TCP 21117, 21119 |
++| `veestadesk-utils` | **Veesta Desk Utilities** — key pair generation/validation and connection diagnostics | — |
+ 
+-[**Manual**](https://rustdesk.com/docs/en/self-host/)
++> **Veesta Desk Server is a modified version of
++> [RustDesk Server](https://github.com/rustdesk/rustdesk-server)** (release
++> 1.1.16), Copyright © Purslane Ltd. and the RustDesk contributors, licensed
++> under the GNU Affero General Public License v3.0. Veesta Desk Server is
++> distributed under the same licence (see [LICENSE](LICENSE) and
++> [NOTICE.md](NOTICE.md)) and is not affiliated with or supported by the
++> RustDesk project. The upstream names of the two servers, `hbbs` and `hbbr`,
++> survive as the suffix of the program names.
+ 
+-[**FAQ**](https://github.com/rustdesk/rustdesk/wiki/FAQ)
++It provides the functionality of the open-source upstream server. Features of
++the upstream commercial server (web console, user accounts, address book
++synchronisation, access control lists) are not part of this project.
+ 
+-[**How to migrate OSS to Pro**](https://rustdesk.com/docs/en/self-host/rustdesk-server-pro/installscript/#convert-from-open-source)
++## Build
+ 
+-Self-host your own RustDesk server, it is free and open source.
++```bash
++git submodule update --init --recursive     # libs/hbb_common (Veesta Desk fork)
++cargo +1.90.0 build --release --locked
++ls target/release/veestadesk-hbbs target/release/veestadesk-hbbr target/release/veestadesk-utils
++```
++
++A fully static build (no glibc dependency) uses the musl target:
++
++```bash
++rustup target add x86_64-unknown-linux-musl --toolchain 1.90.0
++cargo +1.90.0 build --release --locked --target x86_64-unknown-linux-musl
++```
++
++## Install (Linux, systemd)
++
++```bash
++sudo deploy/linux/install.sh
++```
++
++installs the binaries to `/opt/veestadesk-server/bin`, creates the unprivileged
++service user `veestadesk`, writes `/etc/veestadesk-server/veestadesk-server.conf`
++and enables `veestadesk-hbbs.service` and `veestadesk-hbbr.service`. Data (the
++server key pair and the peer database) lives in `/var/lib/veestadesk-server`,
++logs in `/var/log/veestadesk-server`.
++
++| Script (`deploy/linux/`) | Purpose |
++| --- | --- |
++| `install.sh` | install binaries, units, default configuration |
++| `configure.sh` | show or change ports, relay address, key; print the public key |
++| `start.sh`, `stop.sh`, `restart.sh` | control both services |
++| `status.sh` | versions, service state, listening sockets, public key |
++| `logs.sh` | show or follow the service logs |
++| `backup.sh` | archive configuration, key pair and database |
++| `update.sh` | replace the binaries with a newer release, with rollback |
++| `uninstall.sh` | remove the software (`--purge` also removes data) |
+ 
+-## How to build manually
++Open the ports above in your firewall yourself; the scripts do not change
++firewall rules or any other service.
++
++## The server key
++
++On first start `veestadesk-hbbs` creates an Ed25519 key pair in its working
++directory (`id_ed25519`, `id_ed25519.pub`). Clients must be configured with
++the **public** key; by default the server refuses clients that do not know it.
+ 
+ ```bash
+-cargo build --release
++sudo /opt/veestadesk-server/deploy/configure.sh --show     # prints the public key
+ ```
+ 
+-Three executables will be generated in target/release.
++Enter the server address and that key in the client (Settings → Network), or
++build the client with `VEESTADESK_ID_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY`.
++Keep `id_ed25519` secret and back it up: clients trust the server by this key.
++
++## Options
++
++`veestadesk-hbbs --help` and `veestadesk-hbbr --help` list all options. Besides
++the command line, `veestadesk-hbbs` reads an optional `.env` file in its working
++directory. Useful environment variables:
+ 
+-- hbbs - RustDesk ID/Rendezvous server
+-- hbbr - RustDesk relay server
+-- rustdesk-utils - RustDesk CLI utilities
++| Variable | Program | Meaning |
++| --- | --- | --- |
++| `ALWAYS_USE_RELAY=Y` | hbbs | never attempt direct connections |
++| `DB_URL` | hbbs | path of the SQLite database (default `./db_v2.sqlite3`) |
++| `LIMIT_SPEED`, `TOTAL_BANDWIDTH`, `SINGLE_BANDWIDTH` | hbbr | relay bandwidth limits (Mb/s) |
++| `DOWNGRADE_THRESHOLD`, `DOWNGRADE_START_CHECK` | hbbr | relay quality downgrade tuning |
+ 
+-You can find updated binaries on the [Releases](https://github.com/rustdesk/rustdesk-server/releases) page.
++No version check or other "phone home" request is made unless the server was
++built with an update service (`VEESTADESK_UPDATE_URL`).
+ 
+-If you want extra features, [RustDesk Server Pro](https://rustdesk.com/pricing.html) might suit you better.
++## Docker
+ 
+-If you want to develop your own server, [rustdesk-server-demo](https://github.com/rustdesk/rustdesk-server-demo) might be a better and simpler start for you than this repo.
++Container images are not provided yet. The `docker/`, `docker-classic/` and
++`kubernetes/` directories and `docker-compose.yml` are the unmodified upstream
++files and still refer to the upstream image and binary names.
+ 
+-## Installation
++## Licence
+ 
+-Please follow this [doc](https://rustdesk.com/docs/en/self-host/rustdesk-server-oss/)
++GNU Affero General Public License v3.0. If you run a modified version of this
++server for other people, the licence requires you to offer them its source
++code. See [NOTICE.md](NOTICE.md).
+-- 
+2.43.0
+

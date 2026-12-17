@@ -1,0 +1,175 @@
+# Licence Compliance
+
+What licences apply to Veesta Desk, what has been preserved, where users see
+the derivative-work statement, and what has to be done before each release.
+This is engineering documentation, not legal advice; have counsel review the
+release process before the first public distribution.
+
+## 1. Licences of the upstream projects
+
+| Project | Licence file | Licence | Upstream copyright strings |
+| --- | --- | --- | --- |
+| RustDesk client 1.5.5 | `LICENCE` | GNU Affero General Public License v3 (text "Version 3, 19 November 2007") | `Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved.` (`Cargo.toml` and `libs/portable/Cargo.toml` `LegalCopyright`, `flutter/windows/runner/Runner.rc`, `flutter/macos/Runner/Configs/AppInfo.xcconfig`); About page `Copyright © <year> Purslane Tech Pte. Ltd.`; crate `authors = ["rustdesk <info@rustdesk.com>"]` |
+| RustDesk Server 1.1.16 | `LICENSE` | AGPL-3.0 (same text) | `debian/copyright`: `Copyright 2022 open-trade <info@rustdesk.com>`, `License: AGPL-3.0`; `--help` author `Purslane Ltd. <info@rustdesk.com>` (`src/common.rs`, `src/hbbr.rs`); `authors = ["rustdesk <info@rustdesk.com>"]` |
+| hbb_common (both pins) | — (no licence file in the repository) | distributed as part of the two projects above | — |
+
+The client `LICENCE` and the server `LICENSE` are byte-identical
+(MD5 `4ae09d45eac4aa08d013b5f2e01c67f6`) and are unchanged in the Veesta Desk
+trees. The upstream RPM specs declared `License: GPL-3.0`; the Veesta Desk
+working tree now says `AGPL-3.0-only` (the RPM built from it carries that
+tag), which is the correct identifier.
+
+Veesta Desk is a modified version of both programs and is therefore
+distributed under AGPL-3.0 as a whole.
+
+## 2. Notable third-party components
+
+| Component | How it is included | Licence (as found) |
+| --- | --- | --- |
+| Rust crates (`Cargo.lock` at 1.5.5: 1026 packages — 954 crates.io, 61 git, 11 path) | statically linked into `libveestadesk` / the server binaries | crates.io packages checked from the local registry: 375 `MIT OR Apache-2.0`, 261 `MIT`, 96 `MIT/Apache-2.0`, 67 `Apache-2.0 OR MIT`, 19 `Apache-2.0`, 15 `BSD-3-Clause`, 7 `ISC`, 4 `BSD-2-Clause`, 4 `BSL-1.0`, plus a few `MPL-2.0` (`epoll`, `option-ext`), `CDLA-Permissive-2.0` (`webpki-roots`), `Unicode-DFS-2016` (`unicode-ident`), `Apache-2.0 AND ISC` (`ring`), and two with a licence file only (`allo-isolate`, `fuchsia-cprng`) |
+| `rustdesk-org/*` forks (38 repositories, e.g. `magnum-opus` MIT/Apache-2.0, `rdev` MIT, `parity-tokio-ipc` MIT/Apache-2.0, `rust-sciter` MIT) | git dependencies, unmodified | each fork's own licence |
+| Dart/Flutter packages (`flutter/pubspec.lock`) | compiled into the Flutter app | e.g. `get`, `provider`, `window_manager`, `Dash-Chat-2` MIT; `url_launcher` BSD-style (Flutter authors); `rustdesk_desktop_multi_window` Apache-2.0. Flutter writes all package licences into `data/flutter_assets/NOTICES.Z`, which is present in the `.deb` and `.rpm` |
+| FFmpeg (vcpkg, static) | linked into the client | the Linux build log reports `License: LGPL version 2.1 or later`; the vcpkg port can enable GPL options, so re-check the line on every build and platform |
+| libvpx | vcpkg, static | BSD-3-Clause (WebM Project) |
+| aom | vcpkg, static | BSD-2-Clause (Alliance for Open Media) + AOM patent licence |
+| opus | vcpkg, static | BSD-3-Clause (Xiph.Org and others) |
+| libyuv | vcpkg, static | BSD-3-Clause |
+| libjpeg-turbo | vcpkg, static | IJG + BSD-3-Clause (+ zlib for parts) |
+| mfx-dispatch | vcpkg, static | MIT-style (Intel) |
+| amd-amf, ffnvcodec headers | vcpkg | AMD notice / MIT-style (NVIDIA headers) |
+| Sciter | `sciter-rs` bindings (MIT) are compiled into desktop builds; the Sciter engine library (`libsciter-gtk.so`, `sciter.dll`, `libsciter.dylib`) is proprietary | only bundled by `build.py`'s legacy (non-Flutter) packaging path, which Veesta Desk does not use; **do not ship it** |
+| Windows drivers from `rustdesk-org` (IDD virtual display, printer driver, privacy-mode helper DLL) | fetched by the upstream Windows CI as signed binaries | their own licences; check before shipping a Windows build |
+| WiX UI dialogs (`res/msi/Package/UI/*.wxs`), WiX extension strings | MSI build | Microsoft Reciprocal License / Microsoft copyright headers kept |
+
+The licence files of the vcpkg libraries are installed by vcpkg under
+`toolchains/vcpkg/installed/<triplet>/share/<port>/copyright`.
+
+## 3. What has been preserved
+
+| Item | Where |
+| --- | --- |
+| Licence texts | client `LICENCE`, server `LICENSE` (unchanged; excluded from rebranding in `scripts/branding/rebrand.py`); server release tarball contains `LICENSE` and `NOTICE.md` |
+| Upstream copyright in the product | About page (desktop `flutter/lib/desktop/pages/desktop_setting_page.dart`, mobile `flutter/lib/mobile/pages/settings_page.dart`): `RustDesk: Copyright © <year> Purslane Tech Pte. Ltd.`; Windows version resource and Cargo metadata `LegalCopyright = "Based on RustDesk, Copyright © 2026 Purslane Tech Pte. Ltd. Licensed under AGPL-3.0."` (`Cargo.toml`, `libs/portable/Cargo.toml`, `Runner.rc`); macOS `PRODUCT_COPYRIGHT` (same text) |
+| Upstream attribution constants | `hbb_common/src/branding.rs`: `UPSTREAM_NAME`, `UPSTREAM_URL`, `UPSTREAM_SERVER_URL`, `UPSTREAM_COPYRIGHT`, `LICENSE_NAME` |
+| `NOTICE.md` | both repositories: derivative statement, upstream copyright, list of modifications, no-affiliation and no-warranty statements; server adds the AGPL §13 network-use notice |
+| Authorship metadata | `authors = ["rustdesk <info@rustdesk.com>"]` kept in both `Cargo.toml` (protected in `rules.py`, category 7) |
+| Server `--help` | `SERVER_AUTHOR = "Veesta Desk Server, a modified version of RustDesk Server by Purslane Ltd. (AGPL-3.0)"` (`veestadesk-server/src/common.rs`, used by `veestadesk-hbbs` and `veestadesk-hbbr`) |
+| Server Debian packaging | `debian/copyright` and the upstream part of `debian/changelog` kept verbatim |
+| Upstream documentation | client `docs/` kept verbatim |
+| Third-party names | `rustdesk-org/*` forks, driver names and Flutter plugin names unchanged (`rules.py` categories 5 and 6) |
+
+The branding audit (`scripts/test/branding-audit.py`) treats all of these as
+retained category-7 references; a rebranding change cannot remove them
+without making the audit or the review diff show it.
+
+## 4. Where users see the derivative-work statement
+
+| Place | Text / mechanism |
+| --- | --- |
+| Client About page (desktop and mobile) | translation key `derivative-notice` — English: "Veesta Desk is a modified version of RustDesk, Copyright (c) Purslane Tech Pte. Ltd. and the RustDesk contributors, and is licensed under the GNU Affero General Public License v3.0." (English in `src/lang/en.rs`, Persian in `src/lang/fa.rs`; the other language files leave it empty, so `src/lang.rs` falls back to the English text); links "Source code" (when `VEESTADESK_SOURCE_URL` is set) and "Open-source licenses: RustDesk (AGPL-3.0)" |
+| Legacy UI | `src/ui/index.tis` shows the same key (UI not built) |
+| Windows installer | MSI licence page `res/msi/Package/License.rtf`, replaced with an AGPL-3.0 notice naming RustDesk and its copyright holders and saying the source is available from the distributor |
+| Windows file properties / macOS "Get Info" | `LegalCopyright` / `PRODUCT_COPYRIGHT` "Based on RustDesk, …" |
+| READMEs | client and server `README.md` start with the "modified version of RustDesk" statement |
+| Server | `--help` author line; Debian package descriptions ("Veesta Desk Server is a modified version of RustDesk Server (AGPL-3.0)") |
+
+## 5. Obligations when distributing binaries (AGPL-3.0 §§4–6)
+
+Every Veesta Desk binary or package (deb, rpm, MSI, DMG, APK, tarball,
+container image) is a conveyance of object code. For each one:
+
+1. **Licence text and notices** (§4, §5): include the AGPL-3.0 text and the
+   copyright/derivative notices with the program, keep all upstream notices,
+   and mark the work as modified with a relevant date (`NOTICE.md`, git
+   history).
+2. **Corresponding Source** (§6): make the complete source of *that exact
+   version* available — the client or server repository at the release
+   commit, the matching `hbb_common` fork commit, the build scripts in this
+   workspace (`scripts/`), `branding/` and the build-time settings used
+   (without secrets). Options:
+   - ship the source alongside the binary (§6a/b), or
+   - offer it from a network server at no charge, with clear directions next
+     to the binary download (§6d). Set `VEESTADESK_SOURCE_URL` at build time
+     so the About page links to it.
+   The source exports produced by `scripts/release/export-sources.sh`
+   (incremental git bundles in `sources/`) depend on the public upstream
+   repositories; for a self-contained offer publish the three repositories
+   (or full bundles / tarballs) for the released tags.
+3. **Installation information** (§6, "User Products"): if Veesta Desk is ever
+   distributed on consumer devices that prevent installing modified
+   versions, installation information must be provided.
+4. **No additional restrictions** (§10): do not add terms (EULA clauses,
+   anti-reverse-engineering terms) that restrict the AGPL rights. The MSI
+   licence page was replaced for this reason.
+
+### Current gaps (to close before release)
+
+| Gap | Evidence | Fix |
+| --- | --- | --- |
+| The client `.deb` and `.rpm` do not install the licence text or `NOTICE.md` | `dpkg-deb -c veestadesk-1.5.5.deb` and `rpm -qlp veestadesk-1.5.5-0.x86_64.rpm` list only `flutter_assets/NOTICES.Z` | install `LICENCE` and `NOTICE.md` to `/usr/share/doc/veestadesk/` (and a `copyright` file for Debian) in `build.py` / the spec files |
+| MSI says the full licence is "installed with the program (LICENCE)" | `res/msi/Package/License.rtf`; no licence file found in the WiX sources | add `LICENCE` (and `NOTICE.md`) as MSI components, or change the text |
+| `VEESTADESK_SOURCE_URL` is not set | `branding.rs` default is empty | decide the source location and set it in release builds |
+| No consolidated notice for Rust crates and vcpkg libraries | only Flutter's `NOTICES.Z` is generated | generate a third-party notice file (e.g. with a cargo licence-collection tool over `Cargo.lock`, plus the vcpkg `share/*/copyright` files) and ship it |
+| Server release tarball | contains `LICENSE`, `NOTICE.md`, `README.md` | none (verify on each release) |
+
+## 6. Running a modified server for others (AGPL-3.0 §13)
+
+`veestadesk-server` is a modified version of RustDesk Server. If it is run so
+that users interact with it over a network (a hosted ID/relay service),
+those users must be offered the Corresponding Source of the running
+version, at no charge, through a network server. The same holds for the
+client if it is ever offered as a network service. Practical steps:
+
+- publish the server repository (and the server `hbb_common` fork branch) at
+  the deployed commit, with the build settings used;
+- reference it in the service documentation and in `NOTICE.md`; the server
+  README and `NOTICE.md` already state the §13 obligation;
+- keep deployed binaries traceable to a commit (`veestadesk-utils version`,
+  `BUILD-INFO.txt` in the release tarball).
+
+## 7. Trademarks, signatures and identity
+
+- AGPL-3.0 grants no trademark rights. "RustDesk" and its logo are used only
+  to identify the upstream project (attribution, links, third-party
+  component names). They must not appear as Veesta Desk branding: the brand
+  audit enforces this for text, file names, packages and binaries, and the
+  upstream artwork has been removed and verified to differ.
+- `NOTICE.md` states that Veesta Desk is not affiliated with or endorsed by
+  Purslane Tech Pte. Ltd. or the RustDesk project.
+- Upstream digital signatures and signing keys are not reused: the
+  self-updater no longer trusts the upstream release key and uses its own
+  signature context; no upstream code-signing certificate, Apple/Android
+  signing identity or server key is present or used. Veesta Desk releases
+  need their own signing keys (company decision).
+- The upstream public servers (`rs-ny.rustdesk.com`, `admin.rustdesk.com`,
+  `api.rustdesk.com`) are not contacted by default, so the product does not
+  use upstream infrastructure under the upstream name.
+- Retained names that contain "RustDesk" (signed Windows driver names,
+  protocol keys, third-party fork names, "RustDesk Server Pro" in upstream
+  text) are technical identifiers or references, not branding
+  (`documentation/BRANDING_GUIDE.md` §4).
+
+## 8. Third-party notices
+
+- Keep `NOTICE.md` §"Third-party components" current.
+- Ship Flutter's `NOTICES.Z` (automatic) and a generated notice file for Rust
+  crates and native libraries (open gap above).
+- Re-check the FFmpeg licence line in the vcpkg build log for every platform
+  and feature set (hardware codec features differ per platform).
+- Do not ship the proprietary Sciter engine.
+- Before shipping Windows builds, confirm the licences of the
+  `rustdesk-org` driver binaries fetched by CI.
+
+## 9. Pre-release compliance checklist
+
+- [ ] `LICENCE` / `LICENSE` unchanged; included in every package and installer
+- [ ] `NOTICE.md` present, lists the upstream base (tag and commit) and the modifications
+- [ ] About page shows the derivative notice, the upstream copyright and a working "Source code" link (`VEESTADESK_SOURCE_URL` set)
+- [ ] Corresponding Source published for the exact release commits (client, server, both hbb_common fork branches, workspace scripts)
+- [ ] Server operators informed of AGPL §13 (README, NOTICE); hosted service links to its source
+- [ ] Package metadata declares `AGPL-3.0` (deb `copyright`, rpm `License`, PKGBUILD `license`, Debian server packages)
+- [ ] Third-party notice file generated from `Cargo.lock`, `pubspec.lock` and vcpkg; FFmpeg licence line checked
+- [ ] No proprietary Sciter library in any package
+- [ ] `scripts/test/branding-audit.py --artifacts artifacts` passes (no upstream branding, upstream artwork absent)
+- [ ] Binaries signed with Veesta keys only; no upstream keys trusted or included
+- [ ] No added restrictions in installer texts or terms of service

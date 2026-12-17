@@ -1,0 +1,607 @@
+From 623459c802a1701455530436dd5b259119272c88 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 23:07:12 +0000
+Subject: [PATCH 12/14] CI: add a Windows build workflow and stop automatic
+ publishing
+
+- veestadesk-windows.yml builds the Windows x64 client (self-extracting
+  exe, MSI and the unpacked directory) on a windows-2022 runner, following
+  the upstream job without the code-signing steps.
+- The nightly, tag, F-Droid and root-certificate workflows run only when
+  started by hand: this fork has no release infrastructure or signing
+  secrets. The upstream pull-request policy bot is disabled.
+- Keep the upstream names of third-party driver archives.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ .github/FUNDING.yml                       |   6 +-
+ .github/workflows/fdroid.yml              |   9 +-
+ .github/workflows/flutter-build.yml       |  18 +-
+ .github/workflows/flutter-nightly.yml     |   6 +-
+ .github/workflows/flutter-tag.yml         |  10 +-
+ .github/workflows/pr-evidence-check.yml   |   4 +
+ .github/workflows/update-webpki-roots.yml |   4 +-
+ .github/workflows/veestadesk-windows.yml  | 416 ++++++++++++++++++++++
+ 8 files changed, 446 insertions(+), 27 deletions(-)
+ create mode 100644 .github/workflows/veestadesk-windows.yml
+
+diff --git a/.github/FUNDING.yml b/.github/FUNDING.yml
+index b23984cd1..6f53984fc 100644
+--- a/.github/FUNDING.yml
++++ b/.github/FUNDING.yml
+@@ -1,2 +1,4 @@
+-github: [veestadesk]
+-ko_fi: veestadesk
++# No sponsorship accounts are configured for Veesta Desk. The upstream entries
++# (GitHub Sponsors / Ko-fi of the RustDesk project) were removed; the rename
++# would otherwise have pointed the "Sponsor" button at accounts that are not
++# ours. Add real accounts here if they are ever created.
+diff --git a/.github/workflows/fdroid.yml b/.github/workflows/fdroid.yml
+index 673705ee9..c2ccaf59d 100644
+--- a/.github/workflows/fdroid.yml
++++ b/.github/workflows/fdroid.yml
+@@ -1,13 +1,10 @@
+ name: Fdroid version file generation
+ 
++# Veesta Desk: manual runs only. Upstream publishes a version file as a GitHub
++# release ("fdroid-version") on every tag for the F-Droid updater. Veesta Desk is
++# not on F-Droid and has no release infrastructure.
+ on:
+   workflow_dispatch:
+-  push:
+-    tags:
+-      - 'v[0-9]+.[0-9]+.[0-9]+'
+-      - '[0-9]+.[0-9]+.[0-9]+'
+-      - 'v[0-9]+.[0-9]+.[0-9]+-[0-9]+'
+-      - '[0-9]+.[0-9]+.[0-9]+-[0-9]+'
+ 
+ jobs:
+   # https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.veesta.veestadesk.yml
+diff --git a/.github/workflows/flutter-build.yml b/.github/workflows/flutter-build.yml
+index 03cf6dfa2..b2ec9d80d 100644
+--- a/.github/workflows/flutter-build.yml
++++ b/.github/workflows/flutter-build.yml
+@@ -284,9 +284,9 @@ jobs:
+           }
+ 
+       # https://github.com/flutter/flutter/issues/155685
+-      # x64 only: arm64 uses the stock native arm64 Windows engine, and the veestadesk/engine
++      # x64 only: arm64 uses the stock native arm64 Windows engine, and the rustdesk/engine
+       # windows-x64-release.zip is built for the 3.24-era x64 engine (matches FLUTTER_VERSION).
+-      - name: Replace engine with veestadesk custom flutter engine
++      - name: Replace engine with the upstream (rustdesk/engine) custom flutter engine
+         if: ${{ matrix.job.arch == 'x86_64' }}
+         run: |
+           flutter doctor -v
+@@ -394,26 +394,28 @@ jobs:
+           mv -Force .\usbmmidd_v2 ./veestadesk
+ 
+           # Download printer driver files and extract them to ./veestadesk
++          # The archive (third-party upstream release asset) unpacks into a folder named
++          # rustdesk_printer_driver_v4-1.4, so its file and folder names must not be renamed.
+           try {
+-            Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/rustdesk_printer_driver_v4-1.4.zip -OutFile veestadesk_printer_driver_v4-1.4.zip
++            Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/rustdesk_printer_driver_v4-1.4.zip -OutFile rustdesk_printer_driver_v4-1.4.zip
+             Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/printer_driver_adapter.zip -OutFile printer_driver_adapter.zip
+ 
+             # Check and move the files. The hashes live here, not in a sha256sums file from the
+             # same release, so replacing the release assets cannot also replace what they are checked against.
+             $checksum_driver = 'c4cf4d3b48c4d9079b243edc43bb1db03b076282bc259c9f49883e9db20fa8b5'
+-            $downloadsum_driver = Get-FileHash -Path veestadesk_printer_driver_v4-1.4.zip -Algorithm SHA256
++            $downloadsum_driver = Get-FileHash -Path rustdesk_printer_driver_v4-1.4.zip -Algorithm SHA256
+             $checksum_adapter = 'e90e5d52c8807b4c6293c78a52479338715e0bf396b1b34802777b8c452e6781'
+             $downloadsum_adapter = Get-FileHash -Path printer_driver_adapter.zip -Algorithm SHA256
+             if ($checksum_driver -eq $downloadsum_driver.Hash -and $checksum_adapter -eq $downloadsum_adapter.Hash) {
+-                Write-Output "veestadesk_printer_driver_v4-1.4, checksums match, extract the file."
+-                Expand-Archive veestadesk_printer_driver_v4-1.4.zip -DestinationPath .
++                Write-Output "rustdesk_printer_driver_v4-1.4, checksums match, extract the file."
++                Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
+                 mkdir ./veestadesk/drivers
+-                mv -Force .\veestadesk_printer_driver_v4-1.4 ./veestadesk/drivers/RustDeskPrinterDriver
++                mv -Force .\rustdesk_printer_driver_v4-1.4 ./veestadesk/drivers/RustDeskPrinterDriver
+                 Expand-Archive printer_driver_adapter.zip -DestinationPath .
+                 mv -Force .\printer_driver_adapter.dll ./veestadesk
+             } elseif ($checksum_driver -ne $downloadsum_driver.Hash) {
+                 # `exit`, not `throw` or Write-Error: the catch below would swallow those and build without the driver.
+-                Write-Output "::error::veestadesk_printer_driver_v4-1.4.zip: SHA-256 mismatch"
++                Write-Output "::error::rustdesk_printer_driver_v4-1.4.zip: SHA-256 mismatch"
+                 exit 1
+             } else {
+                 Write-Output "::error::printer_driver_adapter.zip: SHA-256 mismatch"
+diff --git a/.github/workflows/flutter-nightly.yml b/.github/workflows/flutter-nightly.yml
+index b16db4c4a..ec795f8ff 100644
+--- a/.github/workflows/flutter-nightly.yml
++++ b/.github/workflows/flutter-nightly.yml
+@@ -1,9 +1,9 @@
+ name: Flutter Nightly Build
+ 
++# Veesta Desk: manual runs only. The repository is a private fork with no
++# release infrastructure; the upstream nightly schedule would build every night
++# and publish a "nightly" GitHub release, and it needs upstream signing secrets.
+ on:
+-  schedule:
+-    # schedule build every night
+-    - cron: "0 0 * * *"
+   workflow_dispatch:
+ 
+ jobs:
+diff --git a/.github/workflows/flutter-tag.yml b/.github/workflows/flutter-tag.yml
+index a9a077aaa..29fdfb628 100644
+--- a/.github/workflows/flutter-tag.yml
++++ b/.github/workflows/flutter-tag.yml
+@@ -1,13 +1,11 @@
+ name: Flutter Tag Build
+ 
++# Veesta Desk: manual runs only. Upstream runs this on every version tag and
++# publishes a GitHub release (all platforms, signed through upstream secrets that
++# do not exist here). The repository is a private fork with no release
++# infrastructure; the Windows tag build is .github/workflows/veestadesk-windows.yml.
+ on:
+   workflow_dispatch:
+-  push:
+-    tags:
+-      - 'v[0-9]+.[0-9]+.[0-9]+'
+-      - '[0-9]+.[0-9]+.[0-9]+'
+-      - 'v[0-9]+.[0-9]+.[0-9]+-[0-9]+'
+-      - '[0-9]+.[0-9]+.[0-9]+-[0-9]+'
+ 
+ jobs:
+   run-flutter-tag-build:
+diff --git a/.github/workflows/pr-evidence-check.yml b/.github/workflows/pr-evidence-check.yml
+index 9e2d15f3b..0d4a568d3 100644
+--- a/.github/workflows/pr-evidence-check.yml
++++ b/.github/workflows/pr-evidence-check.yml
+@@ -17,7 +17,11 @@ concurrency:
+ 
+ jobs:
+   check:
++    # Veesta Desk: disabled. This job enforces the upstream project's pull-request
++    # policy and comments links to upstream discussions on pull requests; it does
++    # not apply to this private fork. Remove "false &&" to re-enable.
+     if: >-
++      false &&
+       github.event.pull_request.draft == false &&
+       github.event.pull_request.user.type != 'Bot' &&
+       !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+diff --git a/.github/workflows/update-webpki-roots.yml b/.github/workflows/update-webpki-roots.yml
+index bf3150653..0e2f1551f 100644
+--- a/.github/workflows/update-webpki-roots.yml
++++ b/.github/workflows/update-webpki-roots.yml
+@@ -10,9 +10,9 @@ name: Update webpki-roots
+ # workflows (GitHub limitation). Close and reopen the PR, or push to its
+ # branch, to run CI on it.
+ 
++# Veesta Desk: manual runs only (the weekly schedule would force-push a branch
++# and open pull requests in this private fork without anyone asking for it).
+ on:
+-  schedule:
+-    - cron: "0 3 * * 1"
+   workflow_dispatch:
+ 
+ # A manual dispatch overlapping the weekly run would race it force-pushing
+diff --git a/.github/workflows/veestadesk-windows.yml b/.github/workflows/veestadesk-windows.yml
+new file mode 100644
+index 000000000..2a6e99469
+--- /dev/null
++++ b/.github/workflows/veestadesk-windows.yml
+@@ -0,0 +1,416 @@
++# Veesta Desk - Windows x64 build (Flutter client, portable self-extractor, MSI).
++#
++# STATUS: PREPARED, NOT EXECUTED. This workflow has never been run. No Windows
++# build of Veesta Desk has been produced or tested yet. Expect to fix details on
++# the first run.
++#
++# It is a self-contained copy of the upstream x64 Windows path of
++# flutter-build.yml (job build-for-windows-flutter) plus the two jobs it needs
++# (bridge.yml and third-party-RustDeskTempTopMostWindow.yml), with the same
++# tool versions and pinned actions:
++#   Rust 1.75 (MSVC), Flutter 3.24.5 + .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff,
++#   the upstream custom Flutter Windows engine, vcpkg at VCPKG_COMMIT_ID with triplet
++#   x64-windows-static, LLVM 15.0.6, WiX 4.0.5 (NuGet, from res/msi), Visual Studio 2022
++#   (windows-2022 runner image).
++#
++# Differences from upstream, on purpose:
++#   * NO CODE SIGNING. Upstream signs every binary, the self-extractor and the MSI
++#     through a private signing service (secrets SIGN_BASE_URL / SIGN_SECRET_KEY,
++#     res/job.py sign_files). Those secrets do not exist for Veesta Desk, so the
++#     "Sign ..." and "Verify template payload signatures" steps are removed. All
++#     artifacts are UNSIGNED: Windows SmartScreen will warn, and some anti-virus
++#     products may flag the self-extracting exe.
++#   * No GitHub release is created and no update metadata is published; the
++#     outputs are workflow artifacts only. The MSI/packer *template* builds
++#     (custom-client tooling of upstream) are not produced.
++#   * Only x86_64 (windows-2022). The arm64 job (windows-11-arm, Flutter 3.44) is
++#     not included.
++#   * Optional build-time server settings (compiled into the client, see
++#     libs/hbb_common/src/branding.rs): inputs id_server, relay_server,
++#     server_public_key -> VEESTADESK_ID_SERVER, VEESTADESK_RELAY_SERVER,
++#     VEESTADESK_SERVER_PUBLIC_KEY. Left empty, the client has no server and
++#     must be configured by the user.
++#
++# Repository access: libs/hbb_common is a submodule with the relative URL
++# ../hbb_common, i.e. a sibling repository "hbb_common" (branch veestadesk-client)
++# under the same owner. If that repository is private, create a secret
++# SUBMODULES_TOKEN (fine-grained token with read access to it); otherwise the
++# default token is used.
++#
++# Artifacts (each is downloaded from the run page as a .zip by GitHub):
++#   veestadesk-windows-x64.exe           portable self-extracting installer (veestadesk-<version>-x86_64.exe)
++#   veestadesk-windows-x64.msi           MSI package (veestadesk-<version>-x86_64.msi)
++#   veestadesk-windows-x64-portable.zip  the unpacked build directory (VeestaDesk program files)
++
++name: Veesta Desk Windows build
++
++on:
++  workflow_dispatch:
++    inputs:
++      id_server:
++        description: "ID server compiled into the client (VEESTADESK_ID_SERVER), optional"
++        required: false
++        default: ""
++        type: string
++      relay_server:
++        description: "Relay server compiled into the client (VEESTADESK_RELAY_SERVER), optional"
++        required: false
++        default: ""
++        type: string
++      server_public_key:
++        description: "Server public key compiled into the client (VEESTADESK_SERVER_PUBLIC_KEY), optional"
++        required: false
++        default: ""
++        type: string
++  push:
++    tags:
++      - "v*"
++
++permissions:
++  contents: read
++
++env:
++  # Versions copied from flutter-build.yml / bridge.yml (upstream 1.5.5).
++  RUST_VERSION: "1.75"
++  LLVM_VERSION: "15.0.6"
++  FLUTTER_VERSION: "3.24.5"
++  BRIDGE_FLUTTER_VERSION: "3.22.3"
++  CARGO_EXPAND_VERSION: "1.0.95"
++  FLUTTER_RUST_BRIDGE_VERSION: "1.80.1"
++  # vcpkg version: 2026.07.29 (must match the baseline in vcpkg.json)
++  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
++  VCPKG_TRIPLET: "x64-windows-static"
++  VERSION: "1.5.5"
++
++jobs:
++  # Same as bridge.yml, default (Flutter 3.22.3) variant only.
++  generate-bridge:
++    name: Generate flutter_rust_bridge files
++    runs-on: ubuntu-22.04
++    steps:
++      - name: Checkout source code
++        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
++        with:
++          persist-credentials: false
++          submodules: recursive
++          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
++
++      - name: Install prerequisites
++        run: |
++          sudo apt-get install ca-certificates -y
++          sudo apt-get update -y
++          sudo apt-get install -y \
++            clang \
++            cmake \
++            curl \
++            gcc \
++            git \
++            g++ \
++            libclang-dev \
++            libgtk-3-dev \
++            llvm-dev \
++            nasm \
++            ninja-build \
++            pkg-config \
++            wget
++
++      - name: Install Rust toolchain
++        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
++        with:
++          toolchain: ${{ env.RUST_VERSION }}
++          targets: x86_64-unknown-linux-gnu
++          components: "rustfmt"
++
++      - name: Install flutter
++        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        with:
++          channel: "stable"
++          flutter-version: ${{ env.BRIDGE_FLUTTER_VERSION }}
++          cache: false
++
++      - name: Install flutter rust bridge deps
++        shell: bash
++        run: |
++          cargo install cargo-expand --version ${{ env.CARGO_EXPAND_VERSION }} --locked
++          cargo install flutter_rust_bridge_codegen --version ${{ env.FLUTTER_RUST_BRIDGE_VERSION }} --features "uuid" --locked
++          # Flutter 3.22.3: extended_text 14 needs a newer Dart (see bridge.yml).
++          sed -i -e 's/extended_text: 14.0.0/extended_text: 13.0.0/g' flutter/pubspec.yaml
++          git apply .github/patches/flutter_3.22_bridge_pubspec.lock.diff
++          pushd flutter && flutter pub get --enforce-lockfile && popd
++
++      - name: Run flutter rust bridge
++        run: |
++          ~/.cargo/bin/flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs --dart-output ./flutter/lib/generated_bridge.dart --c-output ./flutter/macos/Runner/bridge_generated.h
++          cp ./flutter/macos/Runner/bridge_generated.h ./flutter/ios/Runner/bridge_generated.h
++
++      - name: Upload bridge files
++        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
++        with:
++          name: bridge-artifact
++          path: |
++            ./src/bridge_generated.rs
++            ./src/bridge_generated.io.rs
++            ./flutter/lib/generated_bridge.dart
++            ./flutter/lib/generated_bridge.freezed.dart
++            ./flutter/macos/Runner/bridge_generated.h
++            ./flutter/ios/Runner/bridge_generated.h
++          if-no-files-found: error
++
++  # Same as third-party-RustDeskTempTopMostWindow.yml (x64): the privacy-mode helper
++  # DLL (WindowInjection.dll) from the third-party rustdesk-org repository, at the
++  # commit upstream pins. Its window class name is fixed by that DLL.
++  build-topmost-window:
++    name: Build RustDeskTempTopMostWindow (x64)
++    runs-on: windows-2022
++    env:
++      build_output_dir: RustDeskTempTopMostWindow/WindowInjection/x64/Release
++    steps:
++      - name: Add MSBuild to PATH
++        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
++
++      - name: Download the source code
++        run: |
++          git clone https://github.com/rustdesk-org/RustDeskTempTopMostWindow RustDeskTempTopMostWindow
++
++      - name: Build the project
++        run: |
++          cd RustDeskTempTopMostWindow && git checkout ecd8d6a139eee76845ea66423fb739af450fda90
++          msbuild WindowInjection/WindowInjection.vcxproj -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
++
++      - name: Archive build artifacts
++        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
++        with:
++          name: topmostwindow-artifacts-x64
++          path: |
++            ./${{ env.build_output_dir }}/WindowInjection.dll
++          if-no-files-found: error
++
++  build-windows:
++    name: Build Windows x64 (Flutter)
++    needs: [generate-bridge, build-topmost-window]
++    runs-on: windows-2022
++    env:
++      VCPKG_BINARY_SOURCES: "clear"
++    steps:
++      - name: Checkout source code
++        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
++        with:
++          persist-credentials: false
++          submodules: recursive
++          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
++
++      - name: Restore bridge files
++        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
++        with:
++          name: bridge-artifact
++          path: ./
++
++      - name: Install LLVM and Clang
++        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
++        with:
++          version: ${{ env.LLVM_VERSION }}
++
++      - name: Install flutter
++        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0; https://github.com/subosito/flutter-action/issues/277
++        with:
++          channel: "stable"
++          flutter-version: ${{ env.FLUTTER_VERSION }}
++          architecture: x64
++
++      # https://github.com/flutter/flutter/issues/155685 - upstream replaces the x64
++      # Windows engine with its own build (third-party asset, hash-pinned).
++      - name: Replace engine with the upstream (rustdesk/engine) custom flutter engine
++        run: |
++          flutter doctor -v
++          flutter precache --windows
++          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
++          # The `main` release is re-uploaded in place: a new engine needs its hash here.
++          if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
++          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
++          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
++
++      - name: Patch flutter
++        shell: bash
++        run: |
++          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
++          cd $(dirname $(dirname $(which flutter)))
++          if [[ "3.24.5" == ${{ env.FLUTTER_VERSION }} ]]; then
++            git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
++          fi
++
++      - name: Get Flutter packages (lockfile enforced)
++        working-directory: flutter
++        run: flutter pub get --enforce-lockfile
++
++      - name: Install Rust toolchain
++        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
++        with:
++          toolchain: ${{ env.RUST_VERSION }}
++          targets: x86_64-pc-windows-msvc
++          components: "rustfmt"
++
++      - name: Setup vcpkg
++        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
++        with:
++          vcpkgDirectory: C:\vcpkg
++          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
++          doNotCache: true
++
++      - name: Install vcpkg dependencies
++        env:
++          VCPKG_DEFAULT_HOST_TRIPLET: ${{ env.VCPKG_TRIPLET }}
++        shell: bash
++        run: |
++          if ! $VCPKG_ROOT/vcpkg \
++            install \
++            --triplet ${{ env.VCPKG_TRIPLET }} \
++            --x-install-root="$VCPKG_ROOT/installed"; then
++            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
++              echo "$_1:"
++              echo "======"
++              cat "$_1"
++              echo "======"
++              echo ""
++            done
++            exit 1
++          fi
++          head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ env.VCPKG_TRIPLET }}-rel-out.log" || true
++
++      - name: Build veestadesk
++        env:
++          VEESTADESK_ID_SERVER: ${{ inputs.id_server }}
++          VEESTADESK_RELAY_SERVER: ${{ inputs.relay_server }}
++          VEESTADESK_SERVER_PUBLIC_KEY: ${{ inputs.server_public_key }}
++        run: |
++          # Same flags as the upstream x86_64 matrix entry (--hwcodec + build-args "--vram").
++          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
++          mv ./flutter/build/windows/x64/runner/Release ./veestadesk
++
++          # Download usbmmidd_v2.zip and extract it to ./veestadesk (third-party virtual display driver)
++          Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
++          if ((Get-FileHash usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: SHA-256 mismatch' }
++          Expand-Archive usbmmidd_v2.zip -DestinationPath .
++          Remove-Item -Path usbmmidd_v2\Win32 -Recurse
++          Remove-Item -Path "usbmmidd_v2\deviceinstaller64.exe", "usbmmidd_v2\deviceinstaller.exe", "usbmmidd_v2\usbmmidd.bat"
++          mv -Force .\usbmmidd_v2 ./veestadesk
++
++          # Download the printer driver files and extract them to ./veestadesk.
++          # Third-party upstream release assets: the archive unpacks into a folder named
++          # rustdesk_printer_driver_v4-1.4 and the driver folder must be named
++          # RustDeskPrinterDriver (res/msi/CustomActions/RemotePrinter.cpp). Do not rename.
++          try {
++            Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/rustdesk_printer_driver_v4-1.4.zip -OutFile rustdesk_printer_driver_v4-1.4.zip
++            Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/printer_driver_adapter.zip -OutFile printer_driver_adapter.zip
++
++            # The hashes live here, not in a sha256sums file from the same release.
++            $checksum_driver = 'c4cf4d3b48c4d9079b243edc43bb1db03b076282bc259c9f49883e9db20fa8b5'
++            $downloadsum_driver = Get-FileHash -Path rustdesk_printer_driver_v4-1.4.zip -Algorithm SHA256
++            $checksum_adapter = 'e90e5d52c8807b4c6293c78a52479338715e0bf396b1b34802777b8c452e6781'
++            $downloadsum_adapter = Get-FileHash -Path printer_driver_adapter.zip -Algorithm SHA256
++            if ($checksum_driver -eq $downloadsum_driver.Hash -and $checksum_adapter -eq $downloadsum_adapter.Hash) {
++                Write-Output "rustdesk_printer_driver_v4-1.4, checksums match, extract the file."
++                Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
++                mkdir ./veestadesk/drivers
++                mv -Force .\rustdesk_printer_driver_v4-1.4 ./veestadesk/drivers/RustDeskPrinterDriver
++                Expand-Archive printer_driver_adapter.zip -DestinationPath .
++                mv -Force .\printer_driver_adapter.dll ./veestadesk
++            } elseif ($checksum_driver -ne $downloadsum_driver.Hash) {
++                # `exit`, not `throw`: the catch below would swallow it and build without the driver.
++                Write-Output "::error::rustdesk_printer_driver_v4-1.4.zip: SHA-256 mismatch"
++                exit 1
++            } else {
++                Write-Output "::error::printer_driver_adapter.zip: SHA-256 mismatch"
++                exit 1
++            }
++          } catch {
++              # Upstream behaviour: a download failure builds without the remote printer.
++              Write-Output "::warning::printer driver not included: $_"
++          }
++
++      - name: Check the built executable
++        shell: powershell
++        run: |
++          if (-not (Test-Path .\veestadesk\veestadesk.exe)) { throw "veestadesk.exe missing" }
++          if (-not (Test-Path .\veestadesk\libveestadesk.dll)) { throw "libveestadesk.dll missing" }
++          $reportedVersion = (& ".\veestadesk\veestadesk.exe" --version | Out-String).Trim()
++          Write-Output "veestadesk.exe --version: $reportedVersion"
++          if ($reportedVersion -cne $env:VERSION) {
++            throw "Veesta Desk reports version '$reportedVersion', expected '$env:VERSION'"
++          }
++
++      - name: Find Runner.res
++        # Runner.res (compiled from flutter/windows/runner/Runner.rc) carries the version
++        # resource; the portable packer embeds it.
++        continue-on-error: true
++        shell: bash
++        run: |
++          runner_res=$(find . -name "Runner.res");
++          if [ "$runner_res" == "" ]; then
++            echo "Runner.res: not found";
++          else
++            echo "Runner.res: $runner_res";
++            cp $runner_res ./libs/portable/Runner.res;
++            ls -l ./libs/portable/Runner.res;
++          fi
++
++      - name: Download RustDeskTempTopMostWindow artifacts
++        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
++        with:
++          name: topmostwindow-artifacts-x64
++          path: "./veestadesk"
++
++      # Upstream signs ./veestadesk/* here (private signing service). Removed: no signing
++      # infrastructure exists for Veesta Desk. Everything below is unsigned.
++
++      - name: Upload the unpacked build directory
++        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
++        with:
++          name: veestadesk-windows-x64-portable.zip
++          path: ./veestadesk
++          if-no-files-found: error
++
++      - name: Build self-extracted executable
++        shell: bash
++        run: |
++          sed -i '/dpiAware/d' res/manifest.xml
++          pushd ./libs/portable
++          pip3 install -r requirements.txt
++          python3 ./generate.py -f ../../veestadesk/ -o . -e ../../veestadesk/veestadesk.exe
++          popd
++          mkdir -p ./SignOutput
++          mv ./target/release/veestadesk-portable-packer.exe ./SignOutput/veestadesk-${{ env.VERSION }}-x86_64.exe
++
++      - name: Add MSBuild to PATH
++        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
++        with:
++          msbuild-architecture: x86
++
++      - name: Build msi
++        # res/msi: WiX 4.0.5 (NuGet) + native custom actions. preprocess.py rewrites
++        # res/msi in place and runs veestadesk.exe --version / --build-date.
++        run: |
++          pushd ./res/msi
++          python preprocess.py --arp -d ../../veestadesk
++          nuget restore msi.sln
++          msbuild msi.sln -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
++          $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
++          if (-not $msi) { throw "Package.msi not found" }
++          mv $msi.FullName ../../SignOutput/veestadesk-${{ env.VERSION }}-x86_64.msi
++          popd
++          Get-FileHash ./SignOutput/* -Algorithm SHA256 | Format-List
++
++      # Upstream signs ./SignOutput/* here. Removed (see header).
++
++      - name: Upload self-extracting executable
++        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
++        with:
++          name: veestadesk-windows-x64.exe
++          path: ./SignOutput/veestadesk-${{ env.VERSION }}-x86_64.exe
++          if-no-files-found: error
++
++      - name: Upload MSI
++        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
++        with:
++          name: veestadesk-windows-x64.msi
++          path: ./SignOutput/veestadesk-${{ env.VERSION }}-x86_64.msi
++          if-no-files-found: error
+-- 
+2.43.0
+

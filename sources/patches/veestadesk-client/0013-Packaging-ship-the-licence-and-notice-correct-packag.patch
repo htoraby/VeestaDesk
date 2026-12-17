@@ -1,0 +1,167 @@
+From 834ee22e1be5334050b8f8703bcead7c45ad7157 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 23:07:13 +0000
+Subject: [PATCH 13/14] Packaging: ship the licence and notice, correct package
+ metadata
+
+- The .deb and .rpm install the AGPL-3.0 licence text and NOTICE.md under
+  /usr/share/doc/veestadesk.
+- RPM: licence tag AGPL-3.0-only (upstream said GPL-3.0), vendor and summary.
+- Lock file entry of the portable packer follows the package rename.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ build.py                  | 10 ++++++++++
+ libs/portable/Cargo.lock  |  2 +-
+ res/rpm-flutter-suse.spec | 10 +++++++---
+ res/rpm-flutter.spec      | 10 +++++++---
+ res/rpm-suse.spec         |  4 ++--
+ res/rpm.spec              |  6 +++---
+ 6 files changed, 30 insertions(+), 12 deletions(-)
+
+diff --git a/build.py b/build.py
+index f8ec22d02..87f7eab75 100755
+--- a/build.py
++++ b/build.py
+@@ -697,6 +697,11 @@ def build_flutter_deb(version, features):
+         assert_staged_binary_is_drm()
+         stage_libdrmtap_into_deb(build_libdrmtap_so())
+ 
++    # AGPL-3.0: the licence text and the derivative-work notice travel with the binary.
++    system2('mkdir -p tmpdeb/usr/share/doc/veestadesk')
++    system2('cp ../LICENCE tmpdeb/usr/share/doc/veestadesk/copyright')
++    system2('cp ../NOTICE.md tmpdeb/usr/share/doc/veestadesk/NOTICE.md')
++
+     system2('mkdir -p tmpdeb/DEBIAN')
+     generate_control_file(version)
+     system2('cp -a ../res/DEBIAN/* tmpdeb/DEBIAN/')
+@@ -816,6 +821,11 @@ def build_deb_from_folder(version, binary_folder):
+             # EGL backend itself). The library is independent of the staged binary.
+             stage_libdrmtap_into_deb(build_libdrmtap_so())
+ 
++    # AGPL-3.0: the licence text and the derivative-work notice travel with the binary.
++    system2('mkdir -p tmpdeb/usr/share/doc/veestadesk')
++    system2('cp ../LICENCE tmpdeb/usr/share/doc/veestadesk/copyright')
++    system2('cp ../NOTICE.md tmpdeb/usr/share/doc/veestadesk/NOTICE.md')
++
+     system2('mkdir -p tmpdeb/DEBIAN')
+     generate_control_file(version)
+     system2('cp -a ../res/DEBIAN/* tmpdeb/DEBIAN/')
+diff --git a/libs/portable/Cargo.lock b/libs/portable/Cargo.lock
+index 623d64918..6fb961153 100644
+--- a/libs/portable/Cargo.lock
++++ b/libs/portable/Cargo.lock
+@@ -160,7 +160,7 @@ dependencies = [
+ ]
+ 
+ [[package]]
+-name = "rustdesk-portable-packer"
++name = "veestadesk-portable-packer"
+ version = "0.1.0"
+ dependencies = [
+  "brotli",
+diff --git a/res/rpm-flutter-suse.spec b/res/rpm-flutter-suse.spec
+index d3a9cdb85..87e9e43c5 100644
+--- a/res/rpm-flutter-suse.spec
++++ b/res/rpm-flutter-suse.spec
+@@ -1,10 +1,10 @@
+ Name:       veestadesk
+ Version:    1.5.5
+ Release:    0
+-Summary:    RPM package
+-License:    GPL-3.0
++Summary:    Veesta Desk remote desktop client
++License:    AGPL-3.0-only
+ URL:        https://veesta.com
+-Vendor:     veestadesk <info@veesta.com>
++Vendor:     Veesta Desk <info@veesta.com>
+ Requires:   gtk3 libxcb1 libXfixes3 alsa-utils libXtst6 libva2 gstreamer-plugins-base gstreamer-plugin-pipewire
+ Recommends: libayatana-appindicator3-1 xdotool libdrm.so.2()(64bit) libEGL.so.1()(64bit) libGLESv2.so.2()(64bit)
+ Provides:   libdesktop_drop_plugin.so()(64bit), libdesktop_multi_window_plugin.so()(64bit), libfile_selector_linux_plugin.so()(64bit), libflutter_custom_cursor_plugin.so()(64bit), libflutter_linux_gtk.so()(64bit), libscreen_retriever_plugin.so()(64bit), libtray_manager_plugin.so()(64bit), liburl_launcher_linux_plugin.so()(64bit), libwindow_manager_plugin.so()(64bit), libwindow_size_plugin.so()(64bit), libtexture_rgba_renderer_plugin.so()(64bit)
+@@ -35,11 +35,15 @@ install -Dm 644 $HBB/res/veestadesk.desktop -t "%{buildroot}/usr/share/veestades
+ install -Dm 644 $HBB/res/veestadesk-link.desktop -t "%{buildroot}/usr/share/veestadesk/files"
+ install -Dm 644 $HBB/res/128x128@2x.png "%{buildroot}/usr/share/icons/hicolor/256x256/apps/veestadesk.png"
+ install -Dm 644 $HBB/res/scalable.svg "%{buildroot}/usr/share/icons/hicolor/scalable/apps/veestadesk.svg"
++# AGPL-3.0: the licence text and the derivative-work notice travel with the binary.
++install -Dm 644 $HBB/LICENCE "%{buildroot}/usr/share/doc/veestadesk/LICENCE"
++install -Dm 644 $HBB/NOTICE.md "%{buildroot}/usr/share/doc/veestadesk/NOTICE.md"
+ mkdir -p "%{buildroot}/usr/lib/veestadesk"
+ so=$(find "${DRMTAP_PREBUILT_DIR:-${HBB}/third_party/libdrmtap/build-pkg}" -maxdepth 1 -type f -name 'libdrmtap.so.0.*' 2>/dev/null || true)
+ if [ -n "$so" ]; then install -Dm 755 "$so" -t "%{buildroot}/usr/lib/veestadesk"; ln -s "$(basename "$so")" "%{buildroot}/usr/lib/veestadesk/libdrmtap.so.0"; fi
+ 
+ %files
++/usr/share/doc/veestadesk
+ /usr/share/veestadesk/*
+ /usr/lib/veestadesk
+ /usr/share/veestadesk/files/veestadesk.service
+diff --git a/res/rpm-flutter.spec b/res/rpm-flutter.spec
+index f844e6aa7..c2bb66a97 100644
+--- a/res/rpm-flutter.spec
++++ b/res/rpm-flutter.spec
+@@ -1,10 +1,10 @@
+ Name:       veestadesk
+ Version:    1.5.5
+ Release:    0
+-Summary:    RPM package
+-License:    GPL-3.0
++Summary:    Veesta Desk remote desktop client
++License:    AGPL-3.0-only
+ URL:        https://veesta.com
+-Vendor:     veestadesk <info@veesta.com>
++Vendor:     Veesta Desk <info@veesta.com>
+ Requires:   gtk3 libxcb libXfixes alsa-lib libva gstreamer1-plugins-base
+ Recommends: libayatana-appindicator-gtk3 libxdo libdrm.so.2()(64bit) libEGL.so.1()(64bit) libGLESv2.so.2()(64bit)
+ Provides:   libdesktop_drop_plugin.so()(64bit), libdesktop_multi_window_plugin.so()(64bit), libfile_selector_linux_plugin.so()(64bit), libflutter_custom_cursor_plugin.so()(64bit), libflutter_linux_gtk.so()(64bit), libscreen_retriever_plugin.so()(64bit), libtray_manager_plugin.so()(64bit), liburl_launcher_linux_plugin.so()(64bit), libwindow_manager_plugin.so()(64bit), libwindow_size_plugin.so()(64bit), libtexture_rgba_renderer_plugin.so()(64bit)
+@@ -35,11 +35,15 @@ install -Dm 644 $HBB/res/veestadesk.desktop -t "%{buildroot}/usr/share/veestades
+ install -Dm 644 $HBB/res/veestadesk-link.desktop -t "%{buildroot}/usr/share/veestadesk/files"
+ install -Dm 644 $HBB/res/128x128@2x.png "%{buildroot}/usr/share/icons/hicolor/256x256/apps/veestadesk.png"
+ install -Dm 644 $HBB/res/scalable.svg "%{buildroot}/usr/share/icons/hicolor/scalable/apps/veestadesk.svg"
++# AGPL-3.0: the licence text and the derivative-work notice travel with the binary.
++install -Dm 644 $HBB/LICENCE "%{buildroot}/usr/share/doc/veestadesk/LICENCE"
++install -Dm 644 $HBB/NOTICE.md "%{buildroot}/usr/share/doc/veestadesk/NOTICE.md"
+ mkdir -p "%{buildroot}/usr/lib/veestadesk"
+ so=$(find "${DRMTAP_PREBUILT_DIR:-${HBB}/third_party/libdrmtap/build-pkg}" -maxdepth 1 -type f -name 'libdrmtap.so.0.*' 2>/dev/null || true)
+ if [ -n "$so" ]; then install -Dm 755 "$so" -t "%{buildroot}/usr/lib/veestadesk"; ln -s "$(basename "$so")" "%{buildroot}/usr/lib/veestadesk/libdrmtap.so.0"; fi
+ 
+ %files
++/usr/share/doc/veestadesk
+ /usr/share/veestadesk/*
+ /usr/lib/veestadesk
+ /usr/share/veestadesk/files/veestadesk.service
+diff --git a/res/rpm-suse.spec b/res/rpm-suse.spec
+index 6e349b7c2..b0ad5cf7a 100644
+--- a/res/rpm-suse.spec
++++ b/res/rpm-suse.spec
+@@ -1,8 +1,8 @@
+ Name:       veestadesk
+ Version:    1.1.9
+ Release:    0
+-Summary:    RPM package
+-License:    GPL-3.0
++Summary:    Veesta Desk remote desktop client
++License:    AGPL-3.0-only
+ Requires:   gtk3 libxcb1 libXfixes3 alsa-utils libXtst6 libva2 gstreamer-plugins-base gstreamer-plugin-pipewire
+ Recommends: libayatana-appindicator3-1 xdotool
+ 
+diff --git a/res/rpm.spec b/res/rpm.spec
+index 5b692e5c7..a54d4a0fc 100644
+--- a/res/rpm.spec
++++ b/res/rpm.spec
+@@ -1,10 +1,10 @@
+ Name:       veestadesk
+ Version:    1.5.5
+ Release:    0
+-Summary:    RPM package
+-License:    GPL-3.0
++Summary:    Veesta Desk remote desktop client
++License:    AGPL-3.0-only
+ URL:        https://veesta.com
+-Vendor:     veestadesk <info@veesta.com>
++Vendor:     Veesta Desk <info@veesta.com>
+ Requires:   gtk3 libxcb libXfixes alsa-lib libva2 gstreamer1-plugins-base
+ Recommends: libayatana-appindicator-gtk3 libxdo
+ 
+-- 
+2.43.0
+

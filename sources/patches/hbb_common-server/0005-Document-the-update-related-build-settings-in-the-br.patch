@@ -1,0 +1,42 @@
+From 11d4543a7c9a365253c916021b7f518bd461cb7c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 22:59:08 +0000
+Subject: [PATCH 5/5] Document the update-related build settings in the
+ branding module
+
+Also correct the module comment that the domain change had garbled.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/branding.rs | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/branding.rs b/src/branding.rs
+index bfd424f..6de5eea 100644
+--- a/src/branding.rs
++++ b/src/branding.rs
+@@ -25,8 +25,8 @@
+ //!
+ //! # Endpoints
+ //!
+-//! Product web pages default to the company site, `veesta.com` (the upstream
+-//! `veesta.com` pages map to the same paths there). No *service* address —
++//! Product web pages default to the company site, `veesta.com` (each page of
++//! the upstream project's site maps to the same path there). No *service* address —
+ //! ID server, relay, API or update endpoint — is compiled in by default,
+ //! because a server is only usable together with its public key. A build for
+ //! a production deployment supplies its own values through environment
+@@ -39,6 +39,9 @@
+ //! | `VEESTADESK_API_SERVER` | API server URL, optional |
+ //! | `VEESTADESK_SERVER_PUBLIC_KEY` | Ed25519 public key of the ID server (base64) |
+ //! | `VEESTADESK_UPDATE_URL` | version-check endpoint; update checks are off when unset |
++//! | `VEESTADESK_UPDATE_GITHUB_REPO` | `owner/name` of the GitHub repository whose signed releases the client's self-updater accepts (read in the client, `src/common.rs`); no default |
++//! | `VEESTADESK_UPDATE_PUBLIC_KEY` | base64 Ed25519 public key that signs the update metadata (client, `src/update_metadata.rs`); no default, so self-update is off |
++//! | `VEESTADESK_UPDATE_KEY_ID` | key id written into the update signature sidecar (client) |
+ //! | `VEESTADESK_WEBSITE_URL` | product website (default `https://veesta.com`) |
+ //! | `VEESTADESK_SUPPORT_URL` | support page (default `https://veesta.com/docs/en/technical-support`) |
+ //! | `VEESTADESK_DOCS_URL` | documentation base URL (default `https://veesta.com/docs/en`) |
+-- 
+2.43.0
+
