@@ -1,7 +1,7 @@
 From 623459c802a1701455530436dd5b259119272c88 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 23:07:12 +0000
-Subject: [PATCH 12/15] CI: add a Windows build workflow and stop automatic
+Subject: [PATCH 12/16] CI: add a Windows build workflow and stop automatic
  publishing
 
 - veestadesk-windows.yml builds the Windows x64 client (self-extracting

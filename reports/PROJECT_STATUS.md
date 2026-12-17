@@ -1,6 +1,6 @@
 # Project Status — Veesta Desk
 
-_Last updated: 2026-12-17 (session 1, in progress). This file is the hand-over
+_Last updated: 2026-12-17 (end of session 1). This file is the hand-over
 document: a new session should be able to continue from here without redoing
 finished work._
 
@@ -76,20 +76,28 @@ from a shallow git fetch (byte-identical; vcpkg still verifies SHA-512).
 | Branding audit of sources (`scripts/test/branding-audit.py`) | **0 unexplained** |
 | Server systemd units + management scripts (`veestadesk-server/deploy/linux/`) | written; units pass `systemd-analyze verify`; **not run under systemd** (none in this container) |
 
-## 6. Not done yet (next steps, in order)
+## 6. State at the end of session 1 (2026-12-17)
 
-1. Commit the client, server and hbb_common work as logical commits (the work
-   is currently uncommitted in `veestadesk/` and `veestadesk-server/`; a WIP
-   snapshot is in `sources/`).
-2. Run the client unit tests (`cargo test`, `flutter test`) and record results.
-3. Static (musl) server build; server release tarball; copy artifacts to
-   `artifacts/`, SHA-256 checksums.
-4. Branding audit including built artifacts; write `reports/BRANDING_AUDIT.md`.
-5. RPM package of the client (rpmbuild is installed; not attempted yet).
-6. Windows build workflow (GitHub Actions); review of Android/iOS/macOS/Windows
-   changes, none of which can be built in this environment.
-7. Documentation (12 files) and the remaining reports.
-8. Final export of the three repositories to `sources/` and push.
+Done since the table above: logical commits in all three repositories
+(client 16, server 8, hbb_common 4/5); client unit tests (all pass);
+static server build and release archive; server deployment test (40/40);
+integration test on the final packages (23/23); interoperability with the
+unmodified upstream client; RPM packages; artifact collection with
+checksums; branding audit including binaries and packages (0 unexplained);
+documentation and reports; Windows CI workflow.
+
+Open (details in `KNOWN_ISSUES.md`):
+
+1. Windows client: <!-- WINDOWS-BUILD-STATUS -->
+2. macOS / Android / iOS builds, code signing.
+3. Owner decisions: server address + public key for production builds,
+   official artwork, legal entity name, source-offer URL, repository hosting.
+4. Next upstream server release (unreleased hardening commits after 1.1.16).
+5. Combined third-party licence notice.
+
+To start a Windows build from a work branch: change
+`.github/windows-build.trigger`, commit and push. Poll with
+`gh api repos/htoraby/VeestaDesk/actions/runs`.
 
 ## 7. Key design decisions (do not undo without reason)
 

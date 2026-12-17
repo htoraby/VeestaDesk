@@ -40,6 +40,7 @@ PROJECTS = {
             "LICENCE": "licence text",
             "res/vcpkg/*": "third-party vcpkg port overlays and their patches",
             "libs/hbb_common/*": "separate repository (hbb_common fork), handled there",
+            "libs/base/protos/*": "wire protocol definitions, kept byte-identical to upstream (third-party interoperability)",
             "README.md": "rewritten by hand (derivative-work notice)",
             "NOTICE.md": "legal attribution of the upstream project (AGPL-3.0 derivative notice)",
             "res/msi/Package/License.rtf": "upstream end-user terms; replaced by hand with an AGPL-3.0 notice",
