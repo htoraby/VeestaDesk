@@ -36,6 +36,9 @@ git -C "$DEST/hbb_common" fetch --quiet "$SRC/hbb_common.bundle" \
 git -C "$DEST/hbb_common" checkout --quiet veestadesk-client
 log "hbb_common: $(git -C "$DEST/hbb_common" log --oneline -1 veestadesk-client) / $(git -C "$DEST/hbb_common" log --oneline -1 veestadesk-server)"
 
+# Path of the local fork in the form native git understands (pwd -W on Git for Windows).
+FORK_URL="$(cd "$DEST/hbb_common" && { pwd -W 2>/dev/null || pwd; })"
+
 restore() { # dir url tag bundle
   local dir="$1" url="$2" tag="$3" bundle="$4"
   clone "$dir" "$url"
@@ -49,8 +52,13 @@ restore() { # dir url tag bundle
   fi
   git -C "$dir" fetch --quiet "$bundle" '+refs/heads/veestadesk:refs/heads/veestadesk'
   git -C "$dir" checkout --quiet veestadesk
-  # The submodule URL is ../hbb_common: with no "origin" remote it resolves to the sibling fork.
-  git -C "$dir" -c protocol.file.allow=always submodule update --quiet --init --recursive
+  # The submodule URL is the relative ../hbb_common. How git resolves it without
+  # an "origin" remote depends on the git version (older: the sibling directory;
+  # newer: relative to the only remote, i.e. the upstream project, which does not
+  # have the fork's commits). Point it at the local fork explicitly.
+  git -C "$dir" submodule init --quiet
+  git -C "$dir" config submodule.libs/hbb_common.url "$FORK_URL"
+  git -C "$dir" -c protocol.file.allow=always submodule update --quiet --recursive
   log "$(basename "$dir"): $(git -C "$dir" log --oneline -1) ($(git -C "$dir" rev-list --count "$tag..veestadesk") commits on $tag); hbb_common $(git -C "$dir/libs/hbb_common" rev-parse --short HEAD)"
 }
 restore "$DEST/veestadesk"        "$UPSTREAM_CLIENT_URL" "$UPSTREAM_CLIENT_TAG" "$SRC/veestadesk-client.bundle"

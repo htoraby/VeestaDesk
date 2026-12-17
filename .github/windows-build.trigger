@@ -1,2 +1,2 @@
 Changing this file on a claude/* branch starts .github/workflows/build-windows.yml.
-run: 1 (2026-12-17) first execution of the Windows build
+run: 2 (2026-12-17) restore the submodule from the local fork explicitly
