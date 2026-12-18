@@ -20,8 +20,8 @@ which builds a result belongs to: suites marked with an earlier date were
 | Interoperability / coexistence | manual, `evidence/interop/` | 2026-12-17 only | passed (one direction), with the builds of that day; not repeated |
 | Screenshots | `scripts/test/screenshot-client.sh` | round 6, `logs/screenshots-r6.log` | **12 captured, 0 failed**; see [Screenshots](#screenshots) |
 | Legacy Sciter UI compile check | `cargo check --release --features inline` | round 5 only, `logs/sciter-check-r5.log` | exit 0 (Linux compile check only; nothing run); not repeated in round 6 |
-| Branding audit, sources | `scripts/test/branding-audit.py` | round 5 only, `logs/branding-audit-r5.log` | PASS, 0 unexplained (see `BRANDING_AUDIT.md`); **not yet re-run for round 6** |
-| Branding audit, with artifacts | `scripts/test/branding-audit.py --artifacts artifacts` | round 5 only | 0 unexplained with the round-5 artifacts; round 6: pending (run 6) (re-run once the Windows run-6 artifacts are in) |
+| Branding audit, sources | `scripts/test/branding-audit.py` | round 6, `logs/branding-audit-r6.log` | PASS, 0 unexplained (see `BRANDING_AUDIT.md`), run together with the artifacts (next row) |
+| Branding audit, with artifacts | `scripts/test/branding-audit.py --artifacts artifacts` | round 6, `logs/branding-audit-r6.log` | **PASS, 0 unexplained** with all round-6 artifacts (Linux packages, server binaries, Windows run-7 files; run 6 was cancelled because of runner network failures). One more linker-merged fragment of the protected driver-module name `rustdesk_idd` in the 32-bit binary was added to the allowlist with its reason |
 
 The client commands are the ones upstream CI runs. On 2026-12-17, on the first run of the
 library tests 279 passed and 3 failed; all three were fixtures that still
@@ -69,7 +69,7 @@ passwords redacted).
 | Server key enforcement | client with a different key | rejected |
 | Password authentication | wrong password | rejected, no capture started |
 | Encrypted channel | `secure_connection ok`, UI shield | present for direct and relayed sessions |
-| No fallback to upstream services | integration step 8 (round 6, string search in the installed library); strings of the shipped library (2026-12-17) | no upstream server compiled in; the round-6 binary check of all artifacts (branding audit) is pending (run 6) |
+| No fallback to upstream services | integration step 8 (round 6, string search in the installed library); strings of the shipped library (2026-12-17) | no upstream server compiled in; round-6 binary check of all artifacts (branding audit, incl. Windows run 7): 0 unexplained, and no `2.144.25.25` in the Windows binaries |
 | Change ID ownership | integration step 7 | a non-root user cannot change the ID from the command line; the server-side UUID/IP check was exercised only on the success path (the host itself) |
 | Unprivileged service | deployment test (2026-12-17) | servers run as `veestadesk`, not root |
 | Private key protection | server smoke tests (round 6, glibc and packaged static); deployment test (2026-12-17) | `id_ed25519` mode 0600 under the service umask (both); data directory 0750 (deployment test) |
@@ -116,9 +116,9 @@ so mixed Latin/Persian lines are laid out left to right.
 ## Not tested
 
 - **The real company server and DNS.** No test has connected to the server
-  at `2.144.25.25`, neither by IP nor as `vd.veesta.net`. On 2026-12-19
-  `vd.veesta.net` resolved to `62.210.16.61` (a wildcard record), not to the
-  server; see `KNOWN_ISSUES.md` item 1. Change ID works there only once the
+  at `2.144.25.25`, neither by IP nor as `vd.veesta.net`. Name resolution was checked on
+  2026-12-19 (`vd.veesta.net` → `2.144.25.25` after the owner created the
+  record; see `KNOWN_ISSUES.md` item 1). Change ID works there only once the
   owner's server runs the `veestadesk-hbbs` from the current package.
 - Change ID refusals (wrong UUID or IP, invalid format, ID taken, rate
   limit) and Change ID with several ID servers.
@@ -132,10 +132,12 @@ so mixed Latin/Persian lines are laid out left to right.
   the About page and the empty server dialog are only seen in the
   screenshots).
 - The legacy Sciter UI without the "set up your own server" prompt (not
-  compile-checked on Linux in round 6; built only by Windows CI run 6, which
-  is pending (run 6); not run anywhere).
+  compile-checked on Linux in round 6; built only by Windows CI run 7 (run 6
+  was cancelled because of runner network failures), where a string search
+  finds no such text in `veestadesk.exe`; not run anywhere).
 - Anything on Windows beyond the checks the CI workflow runs (32-bit PE
-  check, `veestadesk.exe --version`); run 6: pending (run 6).
+  check, `veestadesk.exe --version`; both passed in run 7, run 6 having
+  been cancelled because of runner network failures).
 - Anything under a running systemd (units verified with `systemd-analyze`
   and exercised with the units' exact user, umask and arguments).
 - RPM installation; Flatpak, AppImage, pacman packages.

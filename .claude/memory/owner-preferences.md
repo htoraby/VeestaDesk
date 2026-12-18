@@ -64,9 +64,9 @@ the assistant's reading, not the owner's words.
 - **Interpretation:** "not visible" means not shown in the UI; the host name
   is still in the binary, logs and network traffic, so it is not secret. The
   key is a public key, so embedding it is safe; the server's private key must
-  be backed up. The DNS A record `vd.veesta.net` → `2.144.25.25` must be
-  created by the owner (on 2026-12-19 a wildcard sent every `veesta.net` /
-  `veesta.com` name to `62.210.16.61`); with the name in place, moving the
+  be backed up. The DNS A record `vd.veesta.net` → `2.144.25.25` was created
+  by the owner on 2026-12-19 (other names under the domain go to a wildcard
+  web host, `62.210.16.61`); with the name in place, moving the
   server needs only a DNS change. `vd.veesta.net` is outside `veesta.com`, so
   the client's `is_public()` check does not apply (it would for a
   `veesta.com` name). Documented in `documentation/CLIENT_CONFIGURATION.md`

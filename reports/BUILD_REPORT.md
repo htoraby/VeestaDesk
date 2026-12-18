@@ -37,7 +37,7 @@ failures.**
 | Linux server, glibc | **built** (about 1 min incremental) | `veestadesk-hbbs`, `veestadesk-hbbr`, `veestadesk-utils` |
 | Linux server, static (musl) | **built** (2 min 56 s) | same three binaries, statically linked; shipped in the release archive |
 | Linux client | **built** (cargo 7-10 min with third-party crates cached, Flutter about 2 min) | `.deb`, `.rpm`, `-suse.rpm` |
-| Windows client | **built** on GitHub Actions up to run 5; run 6: pending (run 6) (see below) | `.exe`, `.msi`, portable zip |
+| Windows client | **built** on GitHub Actions; current files from run 7 (run 6 was cancelled because of runner network failures), see below | `.exe`, `.msi`, portable zip |
 | macOS, Android, iOS clients | **not built** | no SDKs / signing identities in this environment; sources reviewed only |
 | Server Windows GUI (`ui/`) | **not built** | Windows-only Tauri application |
 | Docker images | **not built** | deferred by the project owner |
@@ -60,7 +60,7 @@ branch) / 7 (server branch), see `../sources/SOURCES.txt`.
 | Linux server, glibc | `logs/server-build-r6.log` | **built**, exit 0 (1 min 24 s): `veestadesk-hbbs` 5,852,152 bytes, `veestadesk-hbbr` 3,269,080, `veestadesk-utils` 472,528. Used for the server tests and the integration test |
 | Linux server, static (musl) | `logs/server-build-musl-r6.log` | **built**, exit 0 (1 min 06 s); packaged in `../artifacts/server/linux/` (`veestadesk-hbbs` 5,990,528 bytes, `veestadesk-hbbr` 3,377,168, `veestadesk-utils` 574,144). These packaged binaries passed the server smoke tests (see `TEST_REPORT.md`) |
 | Legacy Sciter UI, compile check | — | **not repeated** in round 6 (last: round 5, exit 0) |
-| Windows x64 and x86 | GitHub Actions run 6 | pending (run 6), see below |
+| Windows x64 and x86 | GitHub Actions run 7 (run 6 was cancelled because of runner network failures) | **built** (both jobs succeeded), see below |
 
 ### Round 5 rebuild (2026-12-18)
 
@@ -96,18 +96,20 @@ repository as `.github/workflows/veestadesk-windows.yml`). No code signing.
 | 3 | **built** (native libraries 50 min, client 30 min). MSI and unpacked application correct; the self-extracting `.exe` was only 363 KB: the packer's payload-marker length constant still assumed the old 8-byte name, so the payload was never recognised and was optimised away. Fixed in `libs/portable/src/bin_reader.rs`. |
 | 4 | **built, all three artifacts correct**: `veestadesk-windows-x64.exe` (25.7 MB), `veestadesk-windows-x64.msi` (26.7 MB), `veestadesk-windows-x64-portable.zip`. `veestadesk.exe --version` reports 1.5.5 on the runner. |
 | 5 | **built (see the paragraph below).** Run id 50343606548 on commit `34f4244` (round-5 sources: built-in server, new icon). Jobs: `build-windows` (x64) and the new `build-windows-x86` (32-bit, legacy Sciter UI, bundles the third-party `sciter.dll`). Both jobs succeeded. |
-| 6 | Run id 50375817485 on commit `b5bc490` (round-6 sources: host-name built-in server, artwork A, legacy UI without the own-server prompt), jobs x64 and x86: pending (run 6). In progress when this report was written. |
+| 6 | Run id 50375817485 on commit `b5bc490` (round-6 sources: host-name built-in server, artwork A, legacy UI without the own-server prompt). x86 succeeded; x64 was lost twice to the runner's connection to the release host that serves the custom Flutter engine archive (first attempt: "connection refused" in the engine download step; re-run: the same step stalled for more than 17 minutes) — a network problem on the runner, not a build error. **Cancelled; none of its files are used.** The workflow was then hardened (commit `b0e5263`): downloads use curl with retries, a connect timeout and a stall limit, and the engine step has a 20-minute limit. |
+| 7 | **built (see the paragraph below).** Run id 50383101592 on commit `b0e5263` (same client/server sources as run 6: client `b6171df`, server `fc6cb6e`). Both jobs succeeded. |
 
-<!-- WINDOWS-RUN-6 -->
+**Run 7 (id 50383101592, commit `b0e5263`): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,214,400 bytes, `veestadesk-windows-x64.msi` 26,734,323 bytes, `veestadesk-windows-x64-portable.zip` 35,628,814 bytes. x86 (legacy Sciter UI): `veestadesk-windows-x86.exe` 13,699,584 bytes and `veestadesk-windows-x86-portable.zip` 19,399,636 bytes, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check for x86, `veestadesk.exe --version` equal to 1.5.5 for both). Checked here afterwards by string search: x64 `libveestadesk.dll` contains `vd.veesta.net:21116`, `vd.veesta.net:21117`, the server public key and `www.veesta.com`, and no `2.144.25.25`; x86 `veestadesk.exe` contains `vd.veesta.net:21116`, the key and `www.veesta.com`, no `2.144.25.25` and no "set up your own server" text (the relay default does not appear as one literal string in the x86 binary — the compiler emitted it as inline constants; the relay address is in any case derived from the ID server host when the server does not announce one). Branding audit with all round-6 artifacts: 0 unexplained (`logs/branding-audit-r6.log`). Not installed or run interactively on Windows; unsigned.
 
 **Run 5 (id 50343606548, commit `34f4244`, 2026-12-18): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,171,904 bytes, `veestadesk-windows-x64.msi` 26,672,883 bytes, `veestadesk-windows-x64-portable.zip`. x86 (legacy Sciter UI, first run of the new job): `veestadesk-windows-x86.exe` 13,650,944 bytes (PE32, Intel 80386) and `veestadesk-windows-x86-portable.zip`, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check, `veestadesk.exe --version` equal to 1.5.5). Checked here afterwards: the default ID server, its public key and `www.veesta.com` are present as strings in `libveestadesk.dll` (x64) and `veestadesk.exe` (x86); branding audit with all artifacts: 0 unexplained. Not installed or run interactively on Windows; unsigned.
 
 The Windows build was **compiled and its `--version` checked on the runner; it has not been installed or run interactively** (no remote session, installer, service or driver test on Windows). Artifacts are unsigned. The remote-printer driver step is optional in the workflow and was included in run 4.
 
 The Windows files currently in `../artifacts/client/windows/` are those of
-**run 5** (x64 and 32-bit): they carry the old (rejected) icon and the
-IP-address default `2.144.25.25`, not the round-6 host name. They will be
-replaced by the run-6 files once run 6 is in: pending (run 6).
+**run 7** (x64 and 32-bit; run 6 was cancelled because of runner network
+failures): round-6 sources, with the host-name default `vd.veesta.net`
+and no `2.144.25.25`. They replace the run-5 files (old icon, IP-address
+default).
 
 The 32-bit job (`build-windows-x86`) builds the legacy Sciter UI because
 Flutter has no 32-bit Windows target (as upstream's

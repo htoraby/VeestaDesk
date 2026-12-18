@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-19 (round 6: built-in server by host name
 `vd.veesta.net` as an internal default, no "own server" prompt in the legacy
-UI, artwork proposals A–D; Windows run 6 pending). This file is the hand-over
+UI, artwork proposals A–D; Windows run 7 built, round-6 branding audit 0 unexplained). This file is the hand-over
 document: a new session should be able to continue from here without redoing
 finished work._
 
@@ -75,8 +75,8 @@ from a shallow git fetch (byte-identical; vcpkg still verifies SHA-512).
 | Branded client build | **OK** — `veestadesk-1.5.5.deb` 28,088,674 bytes (session 1); round 5: 28,068,218 bytes; round 6: 28,069,066 bytes |
 | Server smoke test (`scripts/test/run-server-tests.sh`) | **28/28 pass** (round 6, glibc build); **27/27 pass** on the packaged static binaries (round 6, `--no-cargo`) |
 | Client↔server integration test (`scripts/test/integration-test.sh`) | **28/28 pass** (round 6: round-6 `.deb` + glibc server build) |
-| Branding audit of sources (`scripts/test/branding-audit.py`) | round 5: **0 unexplained** (sources and all round-5 artifacts); round 6: not yet re-run, pending (run 6) |
-| Windows client (GitHub Actions) | run 5 built (x64, x86); run 6: pending (run 6) |
+| Branding audit of sources (`scripts/test/branding-audit.py`) | round 6: **PASS, 0 unexplained** (sources and all round-6 artifacts incl. Windows run 7, `logs/branding-audit-r6.log`); round 5: 0 unexplained |
+| Windows client (GitHub Actions) | run 7 built (x64, x86; run 6 was cancelled because of runner network failures); run 5 built earlier |
 | Server systemd units + management scripts (`veestadesk-server/deploy/linux/`) | written; units pass `systemd-analyze verify`; **not run under systemd** (none in this container) |
 
 ## 6. State at the end of session 1 (2026-12-17)
@@ -161,39 +161,58 @@ library 283, scrap 20, clipboard 21, Flutter 203 + 1 skipped); integration
 including the new `client-server-dialog-{en,fa}.png`, which show the
 ID/Relay server dialog **empty** in a build that has the server compiled in.
 
-Not verified in round 6: the branding audit (round-5 result refers to the
-previous artifacts; re-run after Windows run 6); the deployment test (last
+Also verified in round 6: Windows CI run 7 (both jobs; see below) and the
+branding audit with all round-6 artifacts (PASS, 0 unexplained,
+`logs/branding-audit-r6.log`).
+
+Not verified in round 6: the deployment test (last
 40/40 on 2026-12-17); interoperability with the upstream client
 (2026-12-17); the static server binaries in the integration test (glibc
 build used); the legacy Sciter compile check on Linux; anything on Windows
 beyond the CI checks; **the real server and DNS** — nobody has tested a
 client against `2.144.25.25` or `vd.veesta.net`.
 
-**DNS is not in place.** Resolved from the build environment on
-2026-12-19, `vd.veesta.net` returned `62.210.16.61` — so did every other
-name under `veesta.net` and `veesta.com` (a wildcard record to a web host) —
-not the server at `2.144.25.25`. Until the owner creates an A record
-`vd.veesta.net` → `2.144.25.25`, stock round-6 clients cannot reach the
-server.
+**DNS is in place.** A first check from the build environment on
+2026-12-19 returned the domain's wildcard answer (`62.210.16.61`); a later
+check the same day returned `2.144.25.25` for `vd.veesta.net`. Only name
+resolution was checked, not a connection to the server.
 
-Windows run 6 (id 50375817485, commit `b5bc490`, jobs x64 and x86): pending (run 6).
-The files currently in `artifacts/client/windows/` are from **run 5** (old
-icon, IP-address default `2.144.25.25`) until run 6 is in.
+Windows run 6 (id 50375817485, commit `b5bc490`) was **cancelled**: x86
+succeeded, but x64 was lost twice to the runner's connection to the release
+host that serves the custom Flutter engine archive ("connection refused",
+then a stall of more than 17 minutes in the same download step) — a network
+problem on the runner, not a build error. None of its files are used. The
+workflow was hardened in commit `b0e5263` (curl with retries, connect
+timeout and stall limit; 20-minute limit on the engine step).
 
-<!-- WINDOWS-RUN-6 -->
+**Windows run 7 (id 50383101592, commit `b0e5263`; same sources as run 6:
+client `b6171df`, server `fc6cb6e`): both jobs succeeded.** Files in
+`artifacts/client/windows/`: `veestadesk-windows-x64.exe` 26,214,400 bytes,
+`veestadesk-windows-x64.msi` 26,734,323, `veestadesk-windows-x64-portable.zip`
+35,628,814, `veestadesk-windows-x86.exe` 13,699,584 (legacy Sciter UI),
+`veestadesk-windows-x86-portable.zip` 19,399,636 (includes the third-party
+`sciter.dll`). Runner checks passed (32-bit PE check for x86, `--version`
+1.5.5 for both). String search here: x64 `libveestadesk.dll` contains
+`vd.veesta.net:21116`, `vd.veesta.net:21117`, the public key and
+`www.veesta.com`; x86 `veestadesk.exe` contains `vd.veesta.net:21116`, the
+key and `www.veesta.com` (the relay default was emitted as inline constants,
+not one literal string; the relay address is in any case derived from the
+ID server host when the server does not announce one) and no "set up your
+own server" text; neither contains `2.144.25.25`. Not installed or run
+interactively on Windows; unsigned.
 
 Open (details in `KNOWN_ISSUES.md`):
 
-1. **Owner action: DNS record `vd.veesta.net` → `2.144.25.25`** (A record;
-   check with `dig +short vd.veesta.net`). Until then stock clients cannot
-   reach the server.
+1. Update the company server (owner's request: over SSH). The build
+   environment cannot open SSH connections (only HTTPS through a proxy), so
+   `scripts/release/server-upgrade.sh` is being prepared for the owner to
+   run on the server; not done yet. Then test a stock client against it. DNS for `vd.veesta.net` is in place.
 2. Owner decision: choose artwork A–D (A applied provisionally).
-3. Windows run 6: collect the artifacts into `artifacts/client/windows/`,
-   check the strings (`vd.veesta.net:21116`, key, `www.veesta.com`) in
-   `libveestadesk.dll` / `veestadesk.exe`, then re-run the branding audit
-   with all artifacts: pending (run 6).
+3. Client self-update (owner's request): **not implemented yet**; waits
+   for the owner's decisions on where releases are hosted and who holds the
+   signing key (`KNOWN_ISSUES.md` item 18).
 4. Deploy the current `veestadesk-hbbs` on the company server (needed for
-   Change ID) and, once DNS is in place, test a stock client against it.
+   Change ID); see item 1.
 5. Re-run the deployment test and the integration test against the
    packaged static server binaries; repeat the interoperability test.
 6. Other owner decisions: legal entity name, source-offer URL

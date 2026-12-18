@@ -27,13 +27,13 @@ server is addressed by a **host name** instead of its IP address:
 | API server | none |
 | Update (version-check) URL | none |
 
-> **Action required before clients can connect: create the DNS record.**
+> **The DNS record is what connects clients to the server.**
 > `vd.veesta.net` must be an **A record pointing at the server,
-> `2.144.25.25`**. When checked from the build environment on 2026-12-19,
-> `vd.veesta.net` — like every other name under `veesta.net` and
-> `veesta.com` (a wildcard record) — resolved to `62.210.16.61`, a web host,
-> **not** to `2.144.25.25`. Until the owner creates the specific record,
-> clients built with this default cannot reach the server. Check with
+> `2.144.25.25`**. It was created on 2026-12-19: a first check from the
+> build environment still got the domain's wildcard answer
+> (`62.210.16.61`, a web host); a later check the same day returned
+> `2.144.25.25`. If the record is ever removed, the wildcard answer comes
+> back and stock clients contact the wrong machine. Check with
 > `dig +short vd.veesta.net` (expected answer: `2.144.25.25`). Keep the TTL
 > moderate (for example 300-3600 s) so a later move takes effect quickly.
 >

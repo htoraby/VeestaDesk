@@ -235,12 +235,11 @@ matching this key, and it must be backed up: a reinstall that generates a
 new pair makes every shipped client refuse the server.
 
 > **DNS record required.** `vd.veesta.net` must be an **A record pointing at
-> `2.144.25.25`**. When checked from the build environment on 2026-12-19,
-> `vd.veesta.net` (like every name under `veesta.net` and `veesta.com`, i.e.
-> a wildcard record) resolved to `62.210.16.61`, a web host, **not** to the
-> server. Until the specific record exists, stock clients cannot reach the
-> server. Verify with `dig +short vd.veesta.net` (expect `2.144.25.25`) and
-> `veestadesk-utils doctor vd.veesta.net` (below). Keep the TTL moderate
+> `2.144.25.25`**. The record was created on 2026-12-19 (a first check that
+> day still got the domain's wildcard answer `62.210.16.61`, a web host; a
+> later check returned `2.144.25.25`). Without the specific record, stock
+> clients cannot reach the server. Verify with `dig +short vd.veesta.net`
+> (expect `2.144.25.25`) and `veestadesk-utils doctor vd.veesta.net` (below). Keep the TTL moderate
 > (for example 300-3600 s). Moving the server to another machine later then
 > needs only a DNS change (same key pair, same ports), not new clients.
 >

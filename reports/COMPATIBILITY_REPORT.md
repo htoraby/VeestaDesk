@@ -87,8 +87,9 @@ upstream virtual-display and printer drivers.
   distributions need a build in an older environment, as upstream does.
 - Server archive: statically linked, no glibc requirement.
 - Windows: x64 client (Flutter UI) and a 32-bit (x86) client with the
-  legacy Sciter UI (workflow job `build-windows-x86`; built in run 5, run 6
-  pending (run 6); not tested on Windows); the x86 client has fewer features
+  legacy Sciter UI (workflow job `build-windows-x86`; built in run 5 and, from
+  round-6 sources, in run 7 (run 6 was cancelled because of runner network
+  failures); not tested on Windows); the x86 client has fewer features
   than the Flutter UI.
 - Two clients on one machine derive the same ID from the MAC address
   (upstream behaviour); relevant only for testing.

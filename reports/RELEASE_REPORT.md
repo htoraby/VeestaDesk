@@ -1,9 +1,11 @@
 # Release Report
 
-State after round 6 (2026-12-19). **Not ready for distribution**: stock
-clients cannot reach the company server until the owner creates the DNS
-record `vd.veesta.net` → `2.144.25.25` (`KNOWN_ISSUES.md` item 1), and the
-artwork is still a proposal.
+State after round 6 (2026-12-19). **Not ready for distribution yet**: no
+client has been tested against the company server, the server still has to
+be updated to the current package (needed for Change ID), the Windows files
+are unsigned and untested on Windows, and the artwork is still a proposal.
+The DNS record `vd.veesta.net` → `2.144.25.25` is in place (`KNOWN_ISSUES.md`
+item 1).
 
 ## Artifacts
 
@@ -25,12 +27,11 @@ deployment test (40/40) dates from 2026-12-17.
 
 Windows client (built by `.github/workflows/build-windows.yml` on a
 `windows-2022` runner; unsigned; compiled and version-checked, not
-install-tested). **The files currently in `artifacts/client/windows/` are
-from run 5**: old (rejected) icon and the IP-address default `2.144.25.25`,
-not the round-6 host name. CI run 6 (id 50375817485, commit `b5bc490`, x64
-and x86) is in progress: pending (run 6).
+install-tested). The files currently in `artifacts/client/windows/` are
+from **run 7** (run 6 was cancelled because of runner network failures),
+built from the round-6 sources with the host-name default.
 
-<!-- WINDOWS-RUN-6 -->
+**Run 7 (id 50383101592, commit `b0e5263`; client `b6171df`, server `fc6cb6e`, the same sources as the cancelled run 6): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,214,400 bytes, `veestadesk-windows-x64.msi` 26,734,323 bytes, `veestadesk-windows-x64-portable.zip` 35,628,814 bytes. x86 (legacy Sciter UI): `veestadesk-windows-x86.exe` 13,699,584 bytes and `veestadesk-windows-x86-portable.zip` 19,399,636 bytes, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check for x86, `veestadesk.exe --version` equal to 1.5.5 for both). Checked here afterwards by string search: `libveestadesk.dll` (x64) contains `vd.veesta.net:21116`, `vd.veesta.net:21117`, the public key and `www.veesta.com`; `veestadesk.exe` (x86) contains `vd.veesta.net:21116`, the key and `www.veesta.com` and no "set up your own server" text (its relay default was emitted as inline constants rather than one literal string; the relay address is in any case derived from the ID server host when the server does not announce one); neither contains `2.144.25.25`. Branding audit with all round-6 artifacts: 0 unexplained. Not installed or run interactively on Windows; unsigned. Run 6 (id 50375817485, commit `b5bc490`) was cancelled after its x64 job was lost twice to the runner's connection to the host serving the custom Flutter engine archive (a network problem, not a build error); none of its files are used, and the workflow's downloads were hardened in `b0e5263`.
 
 **Run 5 (id 50343606548, commit `34f4244`, 2026-12-18): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,171,904 bytes, `veestadesk-windows-x64.msi` 26,672,883 bytes, `veestadesk-windows-x64-portable.zip`. x86 (legacy Sciter UI, first run of the new job): `veestadesk-windows-x86.exe` 13,650,944 bytes (PE32, Intel 80386) and `veestadesk-windows-x86-portable.zip`, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check, `veestadesk.exe --version` equal to 1.5.5). Checked here afterwards: the default ID server (then `2.144.25.25:21116`), its public key and `www.veesta.com` are present as strings in `libveestadesk.dll` (x64) and `veestadesk.exe` (x86); branding audit with all artifacts: 0 unexplained. Not installed or run interactively on Windows; unsigned.
 
@@ -86,12 +87,12 @@ the same commit hashes. The repositories have no Git host of their own yet.
 | --- | --- |
 | Linux server builds, runs, deploys | done, tested (round 6: glibc build 28/28, packaged static binaries 27/27 smoke tests; deployment test from 2026-12-17) |
 | Linux client builds, runs, connects | done, tested against an isolated test server (round 6: integration 28/28) |
-| Windows client, round 6 (x64, x86) | pending (run 6); `artifacts/client/windows/` still holds run 5 (old icon, IP default). Not installed or tested on Windows; unsigned |
-| Branding audit | round 5: zero unexplained (sources and all round-5 artifacts); round 6: pending (run 6) |
+| Windows client, round 6 (x64, x86) | built in CI run 7 (run 6 was cancelled because of runner network failures); files in `artifacts/client/windows/`. Not installed or tested on Windows; unsigned |
+| Branding audit | round 6: PASS, zero unexplained (sources and all round-6 artifacts, incl. Windows run 7; `logs/branding-audit-r6.log`) |
 | Licence texts and notices shipped | done for `.deb`, `.rpm`, server archive |
 | In-app licence notice | removed from the About page at the owner's request (2026-12-18); see `KNOWN_ISSUES.md` |
 | Official artwork | open: proposal A applied pending the owner's choice among A–D (`reports/screenshots/icon-options.png`) |
-| Production server compiled into the client | done in code: `vd.veesta.net` (ID `:21116`, relay `:21117`) and its key, internal default. **Blocked on DNS**: on 2026-12-19 `vd.veesta.net` resolved to `62.210.16.61`, not `2.144.25.25`; owner must create the A record. Never tested against the real server |
+| Production server compiled into the client | done in code: `vd.veesta.net` (ID `:21116`, relay `:21117`) and its key, internal default. DNS: `vd.veesta.net` resolves to `2.144.25.25` (checked 2026-12-19 after the owner created the record). Never tested against the real server |
 | Source offer URL (`VEESTADESK_SOURCE_URL`) | open; now the only in-app pointer to the source, so recommended before release |
 | `sciter.dll` redistribution (32-bit build) | open: owner to confirm |
 | Code signing (Windows, macOS, Android) | open |

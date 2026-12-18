@@ -194,10 +194,11 @@ id = '700800900'
 ### Stock clients cannot reach the company server (`vd.veesta.net`)
 
 **Cause:** the built-in server is a host name, `vd.veesta.net`, and must
-resolve to the server machine `2.144.25.25`. When checked from the build
-environment on 2026-12-19 it resolved (through a wildcard record covering
-every name under `veesta.net` and `veesta.com`) to `62.210.16.61`, a web
-host, so clients contacted the wrong machine.
+resolve to the server machine `2.144.25.25`. The domain also has a wildcard
+record that sends every other name under `veesta.net` to `62.210.16.61`, a
+web host; if the specific record is missing (as it was at first on
+2026-12-19) or has not reached the client's resolver yet, clients contact
+the wrong machine.
 
 **Fix:** create a specific DNS **A record** `vd.veesta.net` → `2.144.25.25`
 (moderate TTL), then check from a client network with

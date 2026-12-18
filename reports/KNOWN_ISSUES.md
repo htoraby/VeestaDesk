@@ -2,23 +2,25 @@
 
 ## Decisions and actions needed from the owner
 
-1. **Owner action: create the DNS record `vd.veesta.net` → `2.144.25.25`.**
+1. **DNS record `vd.veesta.net` → `2.144.25.25`: created by the owner, keep it.**
    Since round 6 (2026-12-19) the built-in server is addressed by host
    name: `vd.veesta.net:21116` (ID) and `vd.veesta.net:21117` (relay), same
-   public key as before. When resolved from the build environment on
-   2026-12-19, `vd.veesta.net` returned **`62.210.16.61`** — as did every
-   other name tried under `veesta.net` and `veesta.com` (a wildcard record
-   pointing at a web host) — **not** the server at `2.144.25.25`. Until the
-   owner creates a specific A record `vd.veesta.net` → `2.144.25.25`, stock
-   clients (round-6 builds and later) **cannot reach the server**. Check
-   with `dig +short vd.veesta.net` (expected: `2.144.25.25`); see
-   `documentation/CLIENT_CONFIGURATION.md`, "The built-in server". DNS was
-   not re-checked after 2026-12-19.
+   public key as before. A first check from the build environment on
+   2026-12-19 returned `62.210.16.61` (the domain's wildcard record, a web
+   host); a later check the same day returned `2.144.25.25`, i.e. the owner
+   had created the record. Stock clients depend on it: if it is removed the
+   wildcard answer returns and they contact the wrong machine. Only name
+   resolution was checked; no connection to the server was made from here
+   (see item 2). Check with `dig +short vd.veesta.net`.
 2. **Company server built in, never tested.** No client has connected to
    the real server, neither by IP (round 5) nor by name (round 6). Change
    ID works there only once it runs the `veestadesk-hbbs` from the current
    server package. Back up its private key (`id_ed25519`): if it is lost,
    every shipped client rejects the reinstalled server ("Key mismatch").
+   The owner asked for the server to be updated over SSH; the build
+   environment cannot open SSH connections (only HTTPS through a proxy), so
+   a script, `scripts/release/server-upgrade.sh`, is being prepared for the
+   owner to run on the server. **The server has not been updated yet.**
    With the host name, moving the server later needs only a DNS change, not
    new clients (this replaces the round-5 issue "a compiled-in IP address
    cannot be changed without new clients").
@@ -56,16 +58,17 @@
    `veestadesk.exe --version` runs there, but nothing was installed or used:
    installer, service, shortcuts, URL handler, drivers, remote sessions and
    coexistence with RustDesk on Windows are untested. Windows SmartScreen
-   will warn because the files are unsigned. **The files currently in
-   `artifacts/client/windows/` are from run 5**: old (rejected) icon and the
-   IP-address default `2.144.25.25`. CI run 6 (round-6 sources: host-name
-   default, artwork A) is pending (run 6).
+   will warn because the files are unsigned. The files currently in
+   `artifacts/client/windows/` are from CI run 7 (round-6 sources: host-name
+   default, artwork A; run 6 was cancelled because of runner network
+   failures); both jobs succeeded and the files contain no `2.144.25.25`.
 9. **32-bit Windows uses the older Sciter UI.** Flutter has no 32-bit
    Windows target, so the x86 build uses the legacy Sciter interface, which
    has fewer features than the Flutter UI and looks different. On Linux its
    code path was only compile-checked in round 5 (`cargo check --release
    --features inline`, exit 0; not repeated in round 6); its Windows build
-   succeeded in CI run 5 (run 6: pending (run 6)) and it has not been run
+   succeeded in CI run 5 and, from round-6 sources, in run 7 (run 6 was
+   cancelled because of runner network failures); it has not been run
    anywhere.
 10. Windows shell objects use the identifier form (`VeestaDesk.lnk`,
     Add/Remove Programs "VeestaDesk", service "VeestaDesk Service", printer
@@ -102,7 +105,10 @@
     every listed ID server; if some accept and others refuse, the accepted
     changes are not rolled back.
 18. Self-update is off. Enabling it needs a release repository, a signing key
-    and an update endpoint (`VEESTADESK_UPDATE_*`).
+    and an update endpoint (`VEESTADESK_UPDATE_*`). The owner has asked for
+    client self-update; it is **not implemented yet** and waits for the
+    owner's decisions on where releases are hosted and who holds the
+    signing key.
 19. Linux packages need glibc ≥ 2.38 (built on Ubuntu 24.04).
 20. Against the open-source server the client logs warnings for failed
     requests to `http://<server>:21114/api/…` (the upstream commercial
@@ -118,7 +124,8 @@
 23. The legacy (32-bit Sciter) UI no longer shows "For faster connection,
     please set up your own server" (owner's request, 2026-12-19; the
     translation key was removed from all languages). Only compiled into the
-    round-6 Windows x86 build, which is pending (run 6); not seen running.
+    round-6 Windows x86 build (CI run 7; the text is absent from
+    `veestadesk.exe` by string search); not seen running.
 
 ## Server
 
@@ -150,9 +157,11 @@
 32. No combined third-party licence notice for the Rust crates and native
     libraries is generated yet.
 33. Artifacts are unsigned; the bundled OpenSSL embeds its build path.
-34. **Branding audit not re-run for round 6.** The last result (0
-    unexplained, 2026-12-18) refers to the sources and artifacts of round 5.
-    It will be re-run once the Windows run-6 artifacts are in: pending (run 6).
+34. Branding audit re-run for round 6 with all round-6 artifacts (Linux
+    packages, server binaries, Windows run-7 files): PASS, 0 unexplained
+    (`logs/branding-audit-r6.log`). One more linker-merged fragment of the
+    protected driver-module name `rustdesk_idd` in the 32-bit binary was
+    added to the allowlist with its reason.
 
 ## Process
 
