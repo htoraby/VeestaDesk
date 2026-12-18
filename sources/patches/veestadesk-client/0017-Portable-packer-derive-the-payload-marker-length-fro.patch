@@ -1,0 +1,32 @@
+From 78c05449a82bbf742d5333c368248cdd3ba1041b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 00:34:16 +0000
+Subject: [PATCH 17/17] Portable packer: derive the payload marker length from
+ the marker
+
+The marker was renamed (10 bytes) while its length constant stayed 8, so
+the embedded payload could never be recognised and was optimised away:
+the first Windows build produced a 363 KB self-extractor without content.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ libs/portable/src/bin_reader.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/libs/portable/src/bin_reader.rs b/libs/portable/src/bin_reader.rs
+index f51fe7e39..3440ede66 100644
+--- a/libs/portable/src/bin_reader.rs
++++ b/libs/portable/src/bin_reader.rs
+@@ -17,7 +17,7 @@ const PACKAGE_RESOURCE_NAME: &str = "RDPKG";
+ // 4bytes
+ const LENGTH: usize = 4;
+ const IDENTIFIER: &[u8] = b"veestadesk";
+-const IDENTIFIER_LENGTH: usize = 8;
++const IDENTIFIER_LENGTH: usize = IDENTIFIER.len();
+ const MD5_LENGTH: usize = 32;
+ const BUF_SIZE: usize = 4096;
+ 
+-- 
+2.43.0
+
