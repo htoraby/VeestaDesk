@@ -45,8 +45,8 @@ Optional inputs (compiled into the client, see `libs/hbb_common/src/branding.rs`
 | `relay_server` | `VEESTADESK_RELAY_SERVER` |
 | `server_public_key` | `VEESTADESK_SERVER_PUBLIC_KEY` |
 
-The source defaults are the company server (`2.144.25.25:21116`, relay
-`2.144.25.25:21117`, its public key; see
+The source defaults are the company server (`vd.veesta.net:21116`, relay
+`vd.veesta.net:21117`, its public key; see
 [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
 The workflows set the build variables only for inputs that are not empty
 (an empty variable would *remove* the compiled-in default), so a run with

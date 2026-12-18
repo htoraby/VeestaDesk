@@ -246,7 +246,9 @@ machine). A cold build will be closer to the first.
 ## Build-time settings (`VEESTADESK_*`)
 
 The client compiles in the **company server** as its default (ID server
-`2.144.25.25:21116`, relay `2.144.25.25:21117` and the server's public key;
+`vd.veesta.net:21116`, relay `vd.veesta.net:21117` and the server's public
+key; used internally while the user's ID-server setting is empty, never shown
+in Settings;
 see [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
 Every default can be replaced through environment variables that are read
 **at compile time** (`option_env!`), so they must be set in the environment
@@ -265,9 +267,9 @@ variable keeps it. The full list, with meanings and defaults:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VEESTADESK_ID_SERVER` | `2.144.25.25:21116` | ID/rendezvous server (`host` or `host:port`) |
+| `VEESTADESK_ID_SERVER` | `vd.veesta.net:21116` | ID/rendezvous server (`host` or `host:port`) |
 | `VEESTADESK_ID_SERVER_2`, `VEESTADESK_ID_SERVER_3` | none | additional ID servers with the same key pair; the client registers with all and prefers the fastest |
-| `VEESTADESK_RELAY_SERVER` | `2.144.25.25:21117` | relay server; only used while the compiled-in ID server is used |
+| `VEESTADESK_RELAY_SERVER` | `vd.veesta.net:21117` | relay server; only used while the compiled-in ID server is used |
 | `VEESTADESK_API_SERVER` | none | API server URL (also enables the account pages) |
 | `VEESTADESK_SERVER_PUBLIC_KEY` | `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=` | public key of that ID server (contents of `id_ed25519.pub`) |
 | `VEESTADESK_UPDATE_URL` | none | version-check endpoint |
@@ -322,8 +324,17 @@ checks registration, a direct and a relayed session with the host's screen
 visible, remote input, rejection of a wrong password and of a wrong server
 key, changing the host's ID through the server (`--set-id`; the new ID
 connects, the old one no longer does, another user cannot claim it), and
-that the default server and its key are compiled into the installed library
-with no upstream server. It needs root, a non-loopback IPv4 address, and
-must not be run while a Veesta Desk service is already running. Evidence
-goes to `reports/evidence/integration/`; results: see
-`reports/TEST_REPORT.md`.
+(step 8) that the default server `vd.veesta.net:21116` and its key are
+compiled into the installed library with no upstream server. It writes the
+test server into the host's configuration **before** starting the host, so a
+test run never contacts the built-in company server. It needs root, a
+non-loopback IPv4 address, and must not be run while a Veesta Desk service
+is already running. Evidence goes to `reports/evidence/integration/`;
+results: see `reports/TEST_REPORT.md`.
+
+Branding screenshots (main window, Settings, Network, About; English and
+Persian) are taken with `sudo scripts/test/screenshot-client.sh [--bundle
+DIR] [--out DIR]`. It uses a throw-away home directory with no server
+entered and runs the client in an empty network namespace (`unshare -n`,
+hence root), so the Network page shows the empty fields a new user sees and
+the run cannot reach the built-in server.

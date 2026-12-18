@@ -185,8 +185,8 @@ there yet it waits 300 ms and then generates a pair itself. Check that
 `Key:` in `hbbs.log` and `hbbr.log` is identical after the first start.
 
 Back the private key up (`backup.sh`). This matters more since 2026-12-18:
-the public key of the company server (`2.144.25.25`) is compiled into every
-client ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
+the public key of the company server (the machine at `2.144.25.25`, which
+clients reach as `vd.veesta.net`) is compiled into every client ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
 If that server's `id_ed25519` is lost and the server is reinstalled with a
 new pair, every shipped client rejects it until users enter the new key or
 install a new build. To change keys, stop the services, move both files
@@ -223,7 +223,7 @@ Clients choose the relay in this order (client source,
 `rendezvous_mediator.rs`): the client's own **Relay Server** setting; else
 the relay announced by the ID server (`-r` / `RELAY_SERVERS`); else a relay
 compiled into the client (only while its compiled-in ID server is used; the
-stock build's is `2.144.25.25:21117`); else the ID server's host with
+stock build's is `vd.veesta.net:21117`); else the ID server's host with
 port + 1 (21117).
 
 Typical setups:

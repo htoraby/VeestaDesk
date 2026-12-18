@@ -1,7 +1,7 @@
 From 0e8cabf737ac74e1e9f8b89c05a27c896476d364 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:42:14 +0000
-Subject: [PATCH 04/10] Rebrand packaging and add the Linux deployment scripts
+Subject: [PATCH 04/11] Rebrand packaging and add the Linux deployment scripts
 
 - systemd: veestadesk-hbbs.service and veestadesk-hbbr.service run as the
   unprivileged user "veestadesk" with binaries in

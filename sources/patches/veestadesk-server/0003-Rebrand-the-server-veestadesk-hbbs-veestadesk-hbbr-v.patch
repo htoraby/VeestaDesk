@@ -1,7 +1,7 @@
 From 178a03e1b76df9378a72133aa51a0ad745a3c49d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:42:14 +0000
-Subject: [PATCH 03/10] Rebrand the server: veestadesk-hbbs, veestadesk-hbbr,
+Subject: [PATCH 03/11] Rebrand the server: veestadesk-hbbs, veestadesk-hbbr,
  veestadesk-utils
 
 - Package veestadesk-server; binaries veestadesk-hbbs (ID/rendezvous

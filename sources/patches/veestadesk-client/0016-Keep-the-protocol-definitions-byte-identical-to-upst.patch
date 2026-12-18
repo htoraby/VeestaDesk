@@ -1,7 +1,7 @@
 From f500a85275eee8437bf7b8feea9951566137dbc0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 23:52:18 +0000
-Subject: [PATCH 16/19] Keep the protocol definitions byte-identical to
+Subject: [PATCH 16/20] Keep the protocol definitions byte-identical to
  upstream
 
 A comment in message.proto had been rewritten by the rename. Protocol

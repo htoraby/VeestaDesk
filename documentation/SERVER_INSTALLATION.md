@@ -72,9 +72,11 @@ Options:
    (`HBBS_PORT`) also uses N−1 (TCP) and N+2 (TCP, WebSocket);
    `veestadesk-hbbr -p M` (`HBBR_PORT`) also uses M+2. Clients then enter
    `host:N` as ID server and `host:M` as relay server (or the ID server
-   announces `-r host:M`). The stock client has `2.144.25.25:21116` compiled
-   in, so moving the company server's ports means configuring clients or
-   shipping a new build. Ports below 1024 need extra privileges; the systemd
+   announces `-r host:M`). The stock client has `vd.veesta.net:21116` (and
+   relay `vd.veesta.net:21117`) compiled in. DNS can move the company server
+   to another machine without new clients, but not to other **ports**:
+   changing the company server's ports means configuring clients or shipping
+   a new build. Ports below 1024 need extra privileges; the systemd
    units run as the unprivileged user `veestadesk`.
 2. **Force the relay** so no peer-to-peer traffic is attempted: per peer
    "Always connect via relay" in the peer card menu (option
@@ -97,7 +99,11 @@ Options:
      21119; it uses `wss://` (port 443) only when the client's **API server**
      setting starts with `https` (`check_ws()` in
      `libs/hbb_common/src/websocket.rs`). The option `websocket-port`
-     changes that port for the client's own servers.
+     changes that port for the client's own servers. Because the built-in
+     server is now a DNS name (`vd.veesta.net`), a stock client with
+     WebSocket turned on uses the `/ws/id` / `/ws/relay` form, which needs
+     that reverse proxy on the company server (from upstream's `check_ws()`
+     logic; not tested here).
    - *Proxy* (Settings → Network → "Socks5/Http(s) Proxy", stored as
      `socks` in `VeestaDesk2.toml`; `Config::set_socks` in
      `libs/hbb_common/src/config.rs`): `socks5://`, `http://` or `https://`
@@ -218,12 +224,29 @@ sudo grep 'Key:' /var/log/veestadesk-server/hbbs.log
 and the key in each client ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md)).
 Never hand out `id_ed25519` (the private key).
 
-The company server `2.144.25.25` is compiled into every stock client
-together with its public key `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=`
+The company server is the machine at `2.144.25.25`. Clients reach it **by
+name**: every stock client has `vd.veesta.net:21116` (ID) and
+`vd.veesta.net:21117` (relay) compiled in, together with the public key
+`b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=`
 ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
-On that machine the key pair in `/var/lib/veestadesk-server` **must** be the
-one matching this key, and it must be backed up: a reinstall that generates
-a new pair makes every shipped client refuse the server.
+Deploy the server package to `2.144.25.25` as described above. On that
+machine the key pair in `/var/lib/veestadesk-server` **must** be the one
+matching this key, and it must be backed up: a reinstall that generates a
+new pair makes every shipped client refuse the server.
+
+> **DNS record required.** `vd.veesta.net` must be an **A record pointing at
+> `2.144.25.25`**. When checked from the build environment on 2026-12-19,
+> `vd.veesta.net` (like every name under `veesta.net` and `veesta.com`, i.e.
+> a wildcard record) resolved to `62.210.16.61`, a web host, **not** to the
+> server. Until the specific record exists, stock clients cannot reach the
+> server. Verify with `dig +short vd.veesta.net` (expect `2.144.25.25`) and
+> `veestadesk-utils doctor vd.veesta.net` (below). Keep the TTL moderate
+> (for example 300-3600 s). Moving the server to another machine later then
+> needs only a DNS change (same key pair, same ports), not new clients.
+>
+> If the server announces its relay with `-r` / `RELAY_SERVERS`, use the name
+> (`vd.veesta.net:21117`) there too, so the announced relay follows the DNS
+> record.
 
 ### Checking from outside
 

@@ -1,1 +1,1 @@
-run: 5 (x64 + x86, default server, new icon)
+run: 6 (vd.veesta.net defaults, option-A icon, no own-server prompt)

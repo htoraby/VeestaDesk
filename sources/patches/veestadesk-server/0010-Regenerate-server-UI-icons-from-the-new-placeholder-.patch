@@ -1,7 +1,7 @@
 From 9cae1df8055e3a3a29d5a4bed5f892f34410dea8 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 16:55:38 +0000
-Subject: [PATCH 10/10] Regenerate server UI icons from the new placeholder
+Subject: [PATCH 10/11] Regenerate server UI icons from the new placeholder
  mark
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>

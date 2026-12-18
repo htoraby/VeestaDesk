@@ -72,6 +72,10 @@ convert -size 1024x768 gradient:'#c81e8c'-'#1e90c8' -gravity center -pointsize 6
         -annotate 0 "VEESTA DESK HOST\nremote desktop test" "$WORK/pattern.png"
 DISPLAY=:91 display -window root "$WORK/pattern.png"
 HOST_ENV=(env HOME="$WORK/host" DISPLAY=:91 LIBGL_ALWAYS_SOFTWARE=1 XDG_RUNTIME_DIR="$WORK/host/run")
+# Point the host at the test server before it starts, so that it never tries
+# the compiled-in company server; the --option calls below then exercise the CLI.
+mkdir -p "$WORK/host/.config/veestadesk"
+printf "[options]\ncustom-rendezvous-server = '%s'\nrelay-server = '%s'\nkey = '%s'\n" "$ADDR" "$ADDR" "$KEY" > "$WORK/host/.config/veestadesk/VeestaDesk2.toml"
 "${HOST_ENV[@]}" dbus-run-session -- veestadesk --server >"$WORK/host-server.log" 2>&1 &
 wait_for 20 test -S /tmp/VeestaDesk-0/ipc || bad "host IPC socket"
 sleep 2
@@ -187,7 +191,7 @@ OUT="$(setpriv --reuid="$CUSER" --regid="$CUSER" --init-groups env HOME="$CHOME"
 
 echo "== 8. built-in default server"
 LIB="$(dpkg -L veestadesk 2>/dev/null | grep -m1 'libveestadesk\.so$')"
-if [ -f "$LIB" ] && grep -aq "2\.144\.25\.25:21116" "$LIB" && grep -aq "b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=" "$LIB"; then ok "default ID server and its public key are compiled in"; else bad "default server/key not found in $LIB"; fi
+if [ -f "$LIB" ] && grep -aq "vd\.veesta\.net:21116" "$LIB" && grep -aq "b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=" "$LIB"; then ok "default ID server and its public key are compiled in"; else bad "default server/key not found in $LIB"; fi
 if grep -aq "rs-ny\.rustdesk\.com\|rs-sg\.rustdesk\.com" "$LIB"; then bad "an upstream server is compiled in"; else ok "no upstream server is compiled in"; fi
 
 cp "$WORK/server/hbbs.log" "$EVID/server-hbbs.log"; cp "$WORK/server/hbbr.log" "$EVID/server-hbbr.log"

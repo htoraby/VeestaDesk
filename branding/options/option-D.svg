@@ -1,0 +1,18 @@
+<!-- Veesta Desk — proposed artwork, generated for the product owner's review; not yet approved as official company artwork -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Veesta Desk — proposed icon, option D: Free-standing italic VD ligature, violet and cyan, transparent background</title>
+  <defs>
+    <linearGradient id="d-v" x1="0" y1="120" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="d-d" x1="560" y1="120" x2="960" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <path fill="url(#d-v)" d="M72 193.66L228.98 193.66L453.01 656.38L559.84 193.66L684.23 193.66L537.24 830.34L370.69 830.34Z"/>
+    <path fill="url(#d-d)" d="M658.92 303.29L684.23 193.66L749.58 193.66C907.7 193.66 983.71 321 939.61 512C895.52 703 760.71 830.34 602.59 830.34L537.24 830.34L562.55 720.71L627.9 720.71C706.33 720.71 777.88 637.23 806.79 512C835.71 386.77 802.7 303.29 724.27 303.29Z"/>
+  </g>
+</svg>

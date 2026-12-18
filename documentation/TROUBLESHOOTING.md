@@ -191,6 +191,20 @@ id = '700800900'
    that 21117 is open, and that the relay runs with the same key as the ID
    server (`Key:` lines in `hbbs.log` and `hbbr.log` must be identical).
 
+### Stock clients cannot reach the company server (`vd.veesta.net`)
+
+**Cause:** the built-in server is a host name, `vd.veesta.net`, and must
+resolve to the server machine `2.144.25.25`. When checked from the build
+environment on 2026-12-19 it resolved (through a wildcard record covering
+every name under `veesta.net` and `veesta.com`) to `62.210.16.61`, a web
+host, so clients contacted the wrong machine.
+
+**Fix:** create a specific DNS **A record** `vd.veesta.net` → `2.144.25.25`
+(moderate TTL), then check from a client network with
+`dig +short vd.veesta.net` (expect `2.144.25.25`) and
+`veestadesk-utils doctor vd.veesta.net`. No new client build is needed; see
+[SERVER_INSTALLATION.md](SERVER_INSTALLATION.md).
+
 ### Client was configured but still shows no ID / does not connect
 
 `--option …` and `--password …` act on the running service process through

@@ -1,0 +1,40 @@
+From 5aceb7dfaaf4ee4019ba0cb072fcc9bd110bb15d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 19:17:29 +0000
+Subject: [PATCH 6/6] Use the host name vd.veesta.net for the built-in ID and
+ relay server
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/branding.rs | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/src/branding.rs b/src/branding.rs
+index b6dc67a..6742972 100644
+--- a/src/branding.rs
++++ b/src/branding.rs
+@@ -101,12 +101,14 @@ pub const UPSTREAM_COPYRIGHT: &str =
+ pub const LICENSE_NAME: &str = "GNU Affero General Public License v3.0 (AGPL-3.0)";
+ 
+ // ---- the company's own server ----------------------------------------------
+-// Supplied by the product owner (2026-12-18). These are the values a client
+-// uses when the user has not entered a server in Settings -> Network. The key
+-// is the server's *public* key: it lets the client verify that it is talking
+-// to this server and is safe to publish.
+-pub const DEFAULT_ID_SERVER: &str = "2.144.25.25:21116";
+-pub const DEFAULT_RELAY_SERVER: &str = "2.144.25.25:21117";
++// Supplied by the product owner (2026-12-18; host name instead of the IP
++// address since 2026-12-19). These are the values a client uses internally
++// when the user has not entered a server in Settings -> Network; they are
++// never written into the user's settings, so that dialog stays empty. The
++// key is the server's *public* key: it lets the client verify that it is
++// talking to this server and is safe to publish.
++pub const DEFAULT_ID_SERVER: &str = "vd.veesta.net:21116";
++pub const DEFAULT_RELAY_SERVER: &str = "vd.veesta.net:21117";
+ pub const DEFAULT_SERVER_PUBLIC_KEY: &str = "b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=";
+ 
+ /// Short name for the built-in server in an address: `<id>@vd` connects to
+-- 
+2.43.0
+

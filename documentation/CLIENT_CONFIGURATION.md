@@ -16,20 +16,51 @@ defaults; the configuration mechanisms themselves are upstream's.
 
 Since 2026-12-18, at the owner's request, every build contains the company
 server as its default (`hbb_common/src/branding.rs`, `DEFAULT_ID_SERVER`,
-`DEFAULT_RELAY_SERVER`, `DEFAULT_SERVER_PUBLIC_KEY`):
+`DEFAULT_RELAY_SERVER`, `DEFAULT_SERVER_PUBLIC_KEY`). Since 2026-12-19 the
+server is addressed by a **host name** instead of its IP address:
 
 | Setting | Compiled-in default |
 | --- | --- |
-| ID server | `2.144.25.25:21116` |
-| Relay server | `2.144.25.25:21117` |
+| ID server | `vd.veesta.net:21116` |
+| Relay server | `vd.veesta.net:21117` |
 | Public key | `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=` |
 | API server | none |
 | Update (version-check) URL | none |
 
-- The defaults are used while **Settings → Network** is empty. As soon as a
-  user (or `--option`, `--config`, an imported configuration string) sets an
-  ID server, the user's settings win; the compiled-in relay is then no longer
-  used (`builtin_relay_server()` in `src/common.rs`).
+> **Action required before clients can connect: create the DNS record.**
+> `vd.veesta.net` must be an **A record pointing at the server,
+> `2.144.25.25`**. When checked from the build environment on 2026-12-19,
+> `vd.veesta.net` — like every other name under `veesta.net` and
+> `veesta.com` (a wildcard record) — resolved to `62.210.16.61`, a web host,
+> **not** to `2.144.25.25`. Until the owner creates the specific record,
+> clients built with this default cannot reach the server. Check with
+> `dig +short vd.veesta.net` (expected answer: `2.144.25.25`). Keep the TTL
+> moderate (for example 300-3600 s) so a later move takes effect quickly.
+>
+> The owner's message used `vd.veesta.com` as an example and gave
+> `vd.veesta.net` as the actual values; the build uses `vd.veesta.net`.
+
+How the built-in server is used (`Config::get_rendezvous_server()` /
+`get_rendezvous_servers()` in `libs/hbb_common/src/config.rs`,
+`builtin_relay_server()` and `get_key()` in `src/common.rs`):
+
+- The built-in ID server, relay and key are used **internally** whenever the
+  user's ID-server setting (`custom-rendezvous-server`) is empty. They are
+  **never copied into the user's settings**: **Settings → Network → ID/Relay
+  server** opens with empty fields (Flutter: `ServerConfig` in
+  `flutter/lib/common.dart`, dialog in
+  `flutter/lib/desktop/pages/desktop_setting_page.dart`; legacy Sciter UI:
+  `open_custom_server_dialog()` in `src/ui/index.tis`), and **Export server
+  config** exports only what is in those fields, i.e. nothing.
+- As soon as a user (or `--option`, `--config`, an imported configuration
+  string) enters an ID server there, that server is used instead; the
+  compiled-in relay is then no longer used (`builtin_relay_server()`).
+  Clearing the fields again returns to the built-in server.
+- "Not visible" means not shown in the user interface. The host name is
+  still present in the program binary, appears in log files and is visible in
+  network traffic (DNS lookups, connections), so it is not a secret.
+- Moving the server to another machine later only needs a DNS change; no new
+  clients have to be shipped (that was the reason for replacing the IP).
 - Each value can be replaced at build time with `VEESTADESK_ID_SERVER`,
   `VEESTADESK_RELAY_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY`
   ([(c)](#c-build-time-defaults-veestadesk_)). Setting a variable to the
@@ -46,14 +77,12 @@ server as its default (`hbb_common/src/branding.rs`, `DEFAULT_ID_SERVER`,
 
 Advice to the owner:
 
-- **Move to a DNS name** (for example `id.<company domain>`) before wide
-  distribution. An IP address compiled into a client cannot be changed
-  without shipping new clients; a name can be pointed at a new machine.
-  Note that the client treats any host under `veesta.com` the way upstream
-  treated its own `rustdesk.com` servers (`is_public()` in `src/common.rs`):
-  for such a host UDP/IPv6 hole punching and WebRTC default to on, and the
-  API heartbeat and audit calls are skipped. Review that before choosing a
-  `veesta.com` name, or use a name outside that domain.
+- **Create and keep the DNS record** `vd.veesta.net` → `2.144.25.25` (see
+  the box above). The host is under `veesta.net`, so the client's
+  `is_public()` check (`src/common.rs`, matches `veesta.com` hosts only) does
+  not apply to it. Warning for later: a server name under `veesta.com` *would*
+  trigger it (UDP/IPv6 hole punching and WebRTC default to on, the API
+  heartbeat and audit calls are skipped), so review that before choosing one.
 - **Back up the server's private key** (`id_ed25519` in
   `/var/lib/veestadesk-server`, `backup.sh`). Every shipped client trusts
   only the matching public key: if the server is reinstalled with a new key
@@ -102,9 +131,11 @@ the 32-bit Windows build is not affected by this change.)
 | API Server | optional; leave empty with Veesta Desk Server (it has no API server). Entering one also makes the account pages appear. |
 | Key | the server's public key, the contents of `id_ed25519.pub` |
 
-All fields empty = the built-in server. The same dialog has buttons to
-export the four values to the clipboard as a configuration string and to
-import such a string from the clipboard. The string can be passed to other
+All fields empty = the built-in server, which is used internally and is not
+filled into the fields (see [the built-in server](#the-built-in-server)).
+The same dialog has buttons to export the four values to the clipboard as a
+configuration string (empty fields export nothing) and to import such a
+string from the clipboard. The string can be passed to other
 machines (see `--config` below).
 
 Fill in **ID Server and Key together**. With the Key field empty the client
@@ -209,10 +240,10 @@ variables are read in `src/common.rs` and `src/update_metadata.rs`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VEESTADESK_ID_SERVER` | `2.144.25.25:21116` | ID/rendezvous server, `host` or `host:port`. Used when the user has not set one. Empty string = no built-in server. |
+| `VEESTADESK_ID_SERVER` | `vd.veesta.net:21116` | ID/rendezvous server, `host` or `host:port`. Used when the user has not set one. Empty string = no built-in server. |
 | `VEESTADESK_ID_SERVER_2`, `VEESTADESK_ID_SERVER_3` | none | additional ID servers sharing the same key pair ([more than one ID server](#more-than-one-id-server)). Ignored when `VEESTADESK_ID_SERVER` is empty. |
 | `VEESTADESK_SERVER_PUBLIC_KEY` | `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=` | public key of that ID server (base64, contents of `id_ed25519.pub`). |
-| `VEESTADESK_RELAY_SERVER` | `2.144.25.25:21117` | relay server. Used only while the compiled-in ID server is in use; once a user sets their own ID server, the relay comes from their settings or their server. |
+| `VEESTADESK_RELAY_SERVER` | `vd.veesta.net:21117` | relay server. Used only while the compiled-in ID server is in use; once a user sets their own ID server, the relay comes from their settings or their server. |
 | `VEESTADESK_API_SERVER` | none | API server URL, used when the user configured no server. Veesta Desk Server has no API server; leave it unset unless you run one. Setting it makes the account pages appear. |
 
 **ID server and public key go together.** When no key is configured by the

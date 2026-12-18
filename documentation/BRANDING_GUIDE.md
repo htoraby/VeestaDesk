@@ -4,9 +4,10 @@ How the Veesta Desk identity is defined, how it is applied to the upstream
 sources, how it is verified, and how to change it (in particular, how to
 replace the temporary artwork with official company artwork).
 
-> **The current artwork is temporary placeholder artwork. It is NOT official
-> Veesta company artwork.** Every master file says so in its SVG `<title>`.
-> Replace it before any public release (section 7).
+> **The artwork awaits the owner's choice.** On 2026-12-19 the owner rejected
+> the previous design. Four proposals (A–D) were drawn; option A is applied to
+> the builds for now and the others are kept for the owner to choose from
+> (section 7). None is approved as official company artwork yet.
 
 ## 1. Naming conventions
 
@@ -48,9 +49,9 @@ and `crate::get_app_display_name()` (display); Dart `appName` and
 
    | Variable (read at **compile time**) | Default | Effect when empty |
    | --- | --- | --- |
-   | `VEESTADESK_ID_SERVER` | `2.144.25.25:21116` (company server) | no ID server; client stays idle and says so |
+   | `VEESTADESK_ID_SERVER` | `vd.veesta.net:21116` (company server) | no ID server; client stays idle and says so |
    | `VEESTADESK_ID_SERVER_2`, `VEESTADESK_ID_SERVER_3` | — | only one compiled-in ID server |
-   | `VEESTADESK_RELAY_SERVER` | `2.144.25.25:21117` | relay derived from the ID server |
+   | `VEESTADESK_RELAY_SERVER` | `vd.veesta.net:21117` | relay derived from the ID server |
    | `VEESTADESK_API_SERVER` | — | no API/account features (account pages hidden unless the user enters an API server) |
    | `VEESTADESK_SERVER_PUBLIC_KEY` | `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=` | no server key compiled in |
    | `VEESTADESK_UPDATE_URL` | — | no version check (client and server) |
@@ -268,16 +269,33 @@ When the audit reports something new, decide:
 
 ### 7.1 Status
 
-The masters are **temporary placeholders**, not official Veesta artwork, and
-must be replaced before release. Since 2026-12-18 the mark is a white solid
-"D" with the letter "V" cut out of it (negative space) on the teal rounded
-tile (`#14b8a6` → `#0f766e`); the logo and header add an outlined "VEESTA
-DESK" wordmark (from the Inter font, SIL Open Font License, converted to
-paths so no font is needed). The masters in `branding/icons/` and
-`branding/logos/` and every file generated from them were updated; a preview
-is in `reports/screenshots/icon-preview.png`. The upstream artwork has been
-removed from both trees; the audit verifies that every generated file
-differs from the upstream file.
+On 2026-12-19 the owner judged the previous design not good enough ("the
+icon and logo, suggest to be view better, it is not ok"), so it was
+rejected. Four proposals were drawn, in `branding/options/` (`option-A` …
+`option-D`, each as colour icon, mono glyph and horizontal logo), with a
+contact sheet comparing them in `reports/screenshots/icon-options.png`:
+
+| Option | Idea |
+| --- | --- |
+| A | bold white "VD" monogram on a blue → cyan tile — **currently applied** |
+| B | layered two-tone "VD" on an amber → rose tile |
+| C | "VD" where the D is a monitor, on a navy tile |
+| D | free-standing slanted "VD" ligature in violet and cyan, no tile |
+
+Option A is in the masters and in every build until the owner chooses. To
+switch, copy `option-X.svg`, `option-X-mono.svg` and `option-X-logo.svg` over
+the masters in `branding/icons/` and `branding/logos/`, rebuild
+`veestadesk-logo-header.svg` from the logo, set `ICON_BG` in
+`scripts/branding/generate-assets.py` to the tile colour (A `#2563eb`,
+B `#f97316`, C `#0f2546`, D `#ffffff`) and run the generator.
+
+Whatever is in `branding/icons/` and `branding/logos/` (the masters below)
+is what `generate-assets.py` uses to produce every icon and logo in the
+client and server trees; once a design is chosen, its files replace those
+masters and the assets are regenerated (section 7.4). The masters are not
+official Veesta artwork. The upstream artwork has been removed from both
+trees; the audit verifies that every generated file differs from the
+upstream file.
 
 ### 7.2 Master files
 
@@ -395,7 +413,7 @@ No source code changes are needed.
 | Maintainer / vendor e-mail | `info@veesta.com` | `build.py` (deb `Maintainer`), `res/rpm*.spec` (`Vendor`), server `debian/control.tpl` |
 | Corresponding-source location | unset (`VEESTADESK_SOURCE_URL`) | build environment; shown in About when set — the only in-app pointer to the source since the About attribution was removed; required for AGPL distribution (see `LICENSE_COMPLIANCE.md`) |
 | Web pages | `https://www.veesta.com` paths mirroring upstream (`/docs/en`, `/privacy.html`, `/download`, `/docs/en/technical-support`) | `branding.rs` defaults; override with `VEESTADESK_*_URL` if the real site differs |
-| ID/relay server and key | company server `2.144.25.25` (ID 21116, relay 21117) and its public key, compiled in; a DNS name is advisable later ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)) | `branding.rs` `DEFAULT_*`; `VEESTADESK_ID_SERVER`, `…_RELAY_SERVER`, `…_SERVER_PUBLIC_KEY` |
+| ID/relay server and key | company server by name, `vd.veesta.net` (ID 21116, relay 21117), and its public key, compiled in and used internally while the user's setting is empty; the DNS A record `vd.veesta.net` → `2.144.25.25` must be created by the owner ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)) | `branding.rs` `DEFAULT_*`; `VEESTADESK_ID_SERVER`, `…_RELAY_SERVER`, `…_SERVER_PUBLIC_KEY` |
 | API and update endpoints | unset | `VEESTADESK_API_SERVER`, update variables |
-| Official artwork | placeholder | section 7 |
+| Official artwork | option A applied for now; owner to choose among A–D or supply final artwork | section 7 |
 | Windows code-signing and Apple/Android signing identities | none | release pipeline (upstream keys are never reused) |

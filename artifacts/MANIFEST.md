@@ -1,15 +1,15 @@
 # Veesta Desk release artifacts
 
-Generated 2026-12-18T17:33:15Z by `scripts/release/collect-artifacts.sh`.
-Client source: `4369e42aea99e6d0a83c63ad190075678d3e4eba` (upstream 1.5.5). Server source: `9cae1df8055e3a3a29d5a4bed5f892f34410dea8` (upstream 1.1.16).
+Generated 2026-12-18T19:51:29Z by `scripts/release/collect-artifacts.sh`.
+Client source: `b6171df9499414a468d80913f31bef2edbf0cc71` (upstream 1.5.5). Server source: `fc6cb6e8ab9d1ddc7805ded9a013dbecc1fdb1e5` (upstream 1.1.16).
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
 | `client/android/README.md` | 4.0K | `5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280` |
 | `client/ios/README.md` | 4.0K | `5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280` |
-| `client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm` | 34M | `d278883f35fb8d994582b41cf0ec5e073c4fdfde736de5015b559f685075c72e` |
-| `client/linux/veestadesk-1.5.5-linux-x86_64.deb` | 27M | `df84525a95f1263e7ee74566e27b02df98493373c76c76791bb0fbefbbcdf5b5` |
-| `client/linux/veestadesk-1.5.5-linux-x86_64.rpm` | 34M | `1350c3f58616145f757357d2cb36ba37026d81e8a45fa279d759e7622d53d22c` |
+| `client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm` | 34M | `0a610730827399ac3cc3842577091a4f95824375095b32a107ace8c2a0ae9ff9` |
+| `client/linux/veestadesk-1.5.5-linux-x86_64.deb` | 27M | `dbc9cc3706564fb7bbec1c9493b705850fe91a7fe0bc48123966381cf587aadf` |
+| `client/linux/veestadesk-1.5.5-linux-x86_64.rpm` | 34M | `0c670e17325da723c400ae4c9f31d94c764995bbebaecbe2472e2c515573ea4f` |
 | `client/macos/README.md` | 4.0K | `5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280` |
 | `client/windows/veestadesk-windows-x64-portable.zip` | 34M | `b6521b8a854a6ce7d42c027617c3ffdf88c93138064bae639d1f0677de6ef3b2` |
 | `client/windows/veestadesk-windows-x64.exe` | 25M | `13e1c301772f8667df1fdada6bf592bec463e1c61124256240631abd7be30928` |
@@ -20,7 +20,7 @@ Client source: `4369e42aea99e6d0a83c63ad190075678d3e4eba` (upstream 1.5.5). Serv
 | `server/linux/bin/veestadesk-hbbr` | 3.3M | `4abbcd702aec47069dc39faafcb96096be8d69d8b59b580cf3b8334092ed8451` |
 | `server/linux/bin/veestadesk-hbbs` | 5.8M | `5e30c1b26c04df26c8539d868f63200bd9b576a92e25a8b08f3c2cabc9ab3462` |
 | `server/linux/bin/veestadesk-utils` | 564K | `cd67b5c0fddc8f4bfceae524c13c2bb14f07b79008aaee053d26cb132bc28e0a` |
-| `server/linux/veestadesk-server-1.1.16-linux-x86_64.tar.gz` | 4.2M | `f17ae5b4b15ad48ac1971672d08f0bd3c9add419ce4579bb6f3b791666d450a5` |
+| `server/linux/veestadesk-server-1.1.16-linux-x86_64.tar.gz` | 4.2M | `2f72e3010d54bb867a64f2ec161dbfa2e900ad0dd9114b2abca50bf319fbf81b` |
 | `server/windows/README.md` | 4.0K | `5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280` |
 
 Verify with `sha256sum -c SHA256SUMS` in this directory.

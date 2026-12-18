@@ -16,8 +16,9 @@ the client is based on RustDesk 1.5.5 and the server on RustDesk Server
 exchange, password handling and ports (21115-21119) are unchanged from
 upstream. What changed is the identity (names, identifiers, artwork, web
 pages under `www.veesta.com`) and the defaults: the **company's own server**
-(ID server `2.144.25.25:21116`, relay `2.144.25.25:21117` and its public
-key) is compiled into the client as the default, no upstream server is ever
+(ID server `vd.veesta.net:21116`, relay `vd.veesta.net:21117` and its public
+key) is compiled into the client and used internally whenever the user has
+not entered a server (it is never filled into Settings), no upstream server is ever
 used, there is **no API or update server**, and self-update is off unless a
 build supplies its own release repository and signing key. The server also
 supports **Change ID**, which upstream's open-source server does not.
@@ -80,7 +81,7 @@ scripts/build/           build-server.sh, generate-bridge.sh, build-client-linux
 scripts/test/            run-server-tests.sh, integration-test.sh, branding-audit.py
 scripts/release/         export-sources.sh
 scripts/branding/        rebrand.py, rules.py, allowlist.py, generate-assets.py
-branding/                artwork masters (currently temporary placeholders: a "V" cut out of a "D" on a teal tile)
+branding/                artwork masters used by generate-assets.py (proposal A applied, B–D in branding/options; see BRANDING_GUIDE.md section 7)
 toolchains/              Flutter SDKs, vcpkg, private CMake, cargo target dir (not tracked)
 artifacts/               release binaries and packages
 ```
@@ -91,8 +92,11 @@ artifacts/               release binaries and packages
   [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md) →
   [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md). Note the server's public
   key (`id_ed25519.pub`); every client needs it. For the company server
-  (`2.144.25.25`) the key is already compiled into the clients, so its
-  private key must be kept and backed up.
+  (the machine at `2.144.25.25`, reached by clients as `vd.veesta.net`) the
+  key is already compiled into the clients, so its private key must be kept
+  and backed up. **The DNS A record `vd.veesta.net` → `2.144.25.25` must
+  exist** or stock clients cannot reach it; as of 2026-12-19 it did not
+  (see [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md)).
 - **Connect clients to it**: stock clients use the company server without
   configuration; for any other server see
   [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md).
@@ -118,7 +122,8 @@ scripts/test/run-server-tests.sh && sudo scripts/test/integration-test.sh
 Linux x86-64 is built and tested in this workspace (on Ubuntu 24.04); the
 Windows x64 client is built on GitHub Actions. Results, including those for
 the changes of 2026-12-18 (built-in server, Change ID, About page, account
-pages, new placeholder icon): see [TEST_REPORT.md](../reports/TEST_REPORT.md),
+pages, the since rejected placeholder icon) and 2026-12-19 (built-in server
+by name, no "set up your own server" text): see [TEST_REPORT.md](../reports/TEST_REPORT.md),
 [BUILD_REPORT.md](../reports/BUILD_REPORT.md) and
 [PROJECT_STATUS.md](../reports/PROJECT_STATUS.md). The server systemd units
 pass `systemd-analyze verify` but were **not run under systemd** (the build

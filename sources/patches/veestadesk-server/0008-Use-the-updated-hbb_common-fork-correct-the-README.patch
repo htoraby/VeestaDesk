@@ -1,7 +1,7 @@
 From 3bf5928670ce37d8e6565c28f1b7b0d4922f320d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 23:07:22 +0000
-Subject: [PATCH 08/10] Use the updated hbb_common fork; correct the README
+Subject: [PATCH 08/11] Use the updated hbb_common fork; correct the README
 
 - hbb_common: fixed branding self-test and documentation.
 - README: installing from a source checkout needs --bin-dir; the listed

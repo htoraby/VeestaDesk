@@ -1,8 +1,8 @@
 5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280  client/android/README.md
 5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280  client/ios/README.md
-d278883f35fb8d994582b41cf0ec5e073c4fdfde736de5015b559f685075c72e  client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm
-df84525a95f1263e7ee74566e27b02df98493373c76c76791bb0fbefbbcdf5b5  client/linux/veestadesk-1.5.5-linux-x86_64.deb
-1350c3f58616145f757357d2cb36ba37026d81e8a45fa279d759e7622d53d22c  client/linux/veestadesk-1.5.5-linux-x86_64.rpm
+0a610730827399ac3cc3842577091a4f95824375095b32a107ace8c2a0ae9ff9  client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm
+dbc9cc3706564fb7bbec1c9493b705850fe91a7fe0bc48123966381cf587aadf  client/linux/veestadesk-1.5.5-linux-x86_64.deb
+0c670e17325da723c400ae4c9f31d94c764995bbebaecbe2472e2c515573ea4f  client/linux/veestadesk-1.5.5-linux-x86_64.rpm
 5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280  client/macos/README.md
 b6521b8a854a6ce7d42c027617c3ffdf88c93138064bae639d1f0677de6ef3b2  client/windows/veestadesk-windows-x64-portable.zip
 13e1c301772f8667df1fdada6bf592bec463e1c61124256240631abd7be30928  client/windows/veestadesk-windows-x64.exe
@@ -13,5 +13,5 @@ a3067537d04bc64aec27ef72e3b35a032ccd0116f882339eb238dcfa639d2fb9  client/windows
 4abbcd702aec47069dc39faafcb96096be8d69d8b59b580cf3b8334092ed8451  server/linux/bin/veestadesk-hbbr
 5e30c1b26c04df26c8539d868f63200bd9b576a92e25a8b08f3c2cabc9ab3462  server/linux/bin/veestadesk-hbbs
 cd67b5c0fddc8f4bfceae524c13c2bb14f07b79008aaee053d26cb132bc28e0a  server/linux/bin/veestadesk-utils
-f17ae5b4b15ad48ac1971672d08f0bd3c9add419ce4579bb6f3b791666d450a5  server/linux/veestadesk-server-1.1.16-linux-x86_64.tar.gz
+2f72e3010d54bb867a64f2ec161dbfa2e900ad0dd9114b2abca50bf319fbf81b  server/linux/veestadesk-server-1.1.16-linux-x86_64.tar.gz
 5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280  server/windows/README.md

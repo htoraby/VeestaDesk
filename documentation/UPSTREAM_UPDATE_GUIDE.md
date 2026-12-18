@@ -34,9 +34,11 @@ hand-written changes are small and listed below.
   | `hbb_common` / `veestadesk-server` (6 on `83419b6`) | `3ecd744` branding module · `95784e2` veesta.com web pages · `6b6557d` two product strings that only exist in this older library revision · `2b45e8f` branding self-test fix · `11d4543` update settings documented · `101750d` company server default, `www.veesta.com` |
 
   The client and server changes of 2026-12-18 (built-in server alias,
-  account pages, About page, placeholder icon, server Change ID) were still
-  uncommitted in `veestadesk/` and `veestadesk-server/` when this table was
-  updated; add their commits here once made.
+  account pages, About page, placeholder icon, server Change ID) and of
+  2026-12-19 (built-in server by name `vd.veesta.net`, no "set up your own
+  server" text in the legacy UI) were still uncommitted in `veestadesk/`,
+  `veestadesk-server/` and `hbb_common/` when this table was updated; add
+  their commits here once made.
 
 Throughout, `$WS` is the workspace root and `$OLD`/`$NEW` are tags:
 
@@ -184,7 +186,7 @@ behaviour:
 | `flutter/lib/common.dart` | `appDisplayName`, `productUrl()`, no-server status, update prompts only with an update service |
 | `flutter/lib/desktop/pages/desktop_setting_page.dart`, `flutter/lib/mobile/pages/settings_page.dart` | About pages: "Source code" link only when `VEESTADESK_SOURCE_URL` is set; upstream's licence link and the attribution box are **removed** (owner's request, 2026-12-18) — when upstream changes these pages, do not bring them back |
 | `flutter/lib/web/bridge.dart` | web stubs for the new FFI functions; product URLs (`https://www.veesta.com/...`) duplicated from `branding.rs` |
-| `src/ui/index.tis` | legacy UI About text |
+| `src/ui/index.tis` | legacy UI About text; status bar shows just "Ready" — upstream's `setup_server_tip` ("For faster connection, please set up your own server") is **removed** from `ConnectStatus` (owner's request, 2026-12-19). No UI may suggest setting up one's own server; when merging upstream, do not bring it back here or in the Flutter home page |
 | `res/msi/preprocess.py`, `res/msi/Package/License.rtf` | manufacturer default, AGPL licence page |
 | `README.md`, `NOTICE.md` | rewritten by hand |
 

@@ -1,7 +1,7 @@
 From 7db28c0f940f1c55734c6701fa3f24dd1846f9d3 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:42:13 +0000
-Subject: [PATCH 01/10] Configure the repository as the Veesta Desk fork of
+Subject: [PATCH 01/11] Configure the repository as the Veesta Desk fork of
  RustDesk Server 1.1.16
 
 Veesta Desk Server is a modified version of RustDesk Server. Add the

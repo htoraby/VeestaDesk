@@ -26,7 +26,7 @@ import tempfile
 
 WS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 B = os.path.join(WS, "branding")
-ICON_BG = "#0f766e"
+ICON_BG = "#2563eb"
 
 
 def run(*cmd):

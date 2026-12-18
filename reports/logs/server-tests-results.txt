@@ -1,5 +1,4 @@
-binaries: /home/user/VeestaDesk/veestadesk-server/target/release
-PASS  cargo test (1 tests passed)
+binaries: /home/user/VeestaDesk/artifacts/server/linux/bin
 PASS  veestadesk-hbbs --version
 PASS  veestadesk-hbbr --version
 PASS  veestadesk-utils version

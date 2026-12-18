@@ -1,7 +1,7 @@
 From 95784e2e2becc67276b0f60808ab98a85792b4aa Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:05:47 +0000
-Subject: [PATCH 2/6] Use veesta.com for product web pages and test host names
+Subject: [PATCH 2/7] Use veesta.com for product web pages and test host names
 
 The company web domain is veesta.com. Product pages (website, docs,
 privacy, download, support) default to the same paths the upstream site
