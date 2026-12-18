@@ -79,7 +79,7 @@ from a shallow git fetch (byte-identical; vcpkg still verifies SHA-512).
 ## 6. State at the end of session 1 (2026-12-17)
 
 Done since the table above: logical commits in all three repositories
-(client 16, server 8, hbb_common 4/5); client unit tests (all pass);
+(client 17, server 8, hbb_common 4/5); client unit tests (all pass);
 static server build and release archive; server deployment test (40/40);
 integration test on the final packages (23/23); interoperability with the
 unmodified upstream client; RPM packages; artifact collection with
@@ -88,7 +88,7 @@ documentation and reports; Windows CI workflow.
 
 Open (details in `KNOWN_ISSUES.md`):
 
-1. Windows client: <!-- WINDOWS-BUILD-STATUS -->
+1. Windows client: **built** by the GitHub Actions workflow (run 4, 2026-12-18): `.exe`, `.msi`, portable zip in `artifacts/client/windows/`. Compiled and version-checked only; installation and use on Windows are untested; unsigned.
 2. macOS / Android / iOS builds, code signing.
 3. Owner decisions: server address + public key for production builds,
    official artwork, legal entity name, source-offer URL, repository hosting.

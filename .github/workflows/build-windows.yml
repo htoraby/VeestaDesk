@@ -1,8 +1,7 @@
 # Veesta Desk - Windows x64 build from the WORKSPACE repository.
 #
-# STATUS: PREPARED, NOT EXECUTED. This workflow has never been run. No Windows
-# build of Veesta Desk has been produced or tested yet. Expect to fix details on
-# the first run.
+# STATUS: executed successfully on 2026-12-18 (run 4). The build is compiled and
+# version-checked here; it has not been installed or used on Windows.
 #
 # The workspace does not contain the client sources directly: they are restored
 # by scripts/setup/fetch-sources.sh (a fresh clone of upstream rustdesk at tag

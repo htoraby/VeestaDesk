@@ -3372,21 +3372,31 @@
   },
   {
    "category": 5,
-   "count": 6,
+   "count": 16,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!dylib_virtual_display.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!dylib_virtual_display.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!dylib_virtual_display.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!dylib_virtual_display.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!dylib_virtual_display.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!dylib_virtual_display.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!dylib_virtual_display.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: third-party virtual display driver (rustdesk-org/RustDeskIddDriver): driver, device and INF names are fixed by the signed upstream binary"
   },
   {
    "category": 4,
-   "count": 9,
+   "count": 12,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
@@ -3396,28 +3406,33 @@
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: peer protocol value: Android storage-access path marker sent over the file-transfer channel"
   },
   {
    "category": 4,
-   "count": 6,
+   "count": 8,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: peer protocol value: platform_additions key exchanged between peers"
   },
   {
    "category": 6,
-   "count": 12,
+   "count": 16,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
@@ -3430,14 +3445,18 @@
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: upstream GitHub repository / issue / release URL"
   },
   {
    "category": 7,
-   "count": 9,
+   "count": 14,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
@@ -3447,14 +3466,19 @@
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libapp.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!veestadesk.exe",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so",
+    "artifacts/client/windows/veestadesk-windows-x64.exe"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: legal attribution of the upstream project (AGPL-3.0 derivative notice)"
   },
   {
    "category": 4,
-   "count": 21,
+   "count": 28,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libapp.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
@@ -3476,28 +3500,37 @@
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!data/app.so"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: fragment of a protected identifier split by string merging: the translation key of the upstream commercial server or a message-box help-link key"
   },
   {
    "category": 4,
-   "count": 6,
+   "count": 8,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: first eight bytes of the wire value `rustdesk_idd`, compiled as an inline comparison (src/virtual_display_manager.rs)"
   },
   {
    "category": 6,
-   "count": 138,
+   "count": 184,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
@@ -3636,43 +3669,93 @@
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: upstream commercial product name (RustDesk Server Pro) \u2014 not part of Veesta Desk"
   },
   {
    "category": 7,
-   "count": 3,
+   "count": 4,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libveestadesk.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: copyright notice of the upstream authors"
   },
   {
    "category": 7,
-   "count": 6,
+   "count": 8,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: the upstream name on its own: the attribution constant (hbb_common::branding::UPSTREAM_NAME) and pieces of the localized derivative notice whose non-ASCII neighbours `strings` drops"
   },
   {
    "category": 5,
-   "count": 3,
+   "count": 4,
    "locations": [
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64-suse.rpm!usr/share/veestadesk/lib/libveestadesk.so",
     "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.deb!usr/share/veestadesk/lib/libveestadesk.so",
-    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so"
+    "artifacts/client/linux/veestadesk-1.5.5-linux-x86_64.rpm!usr/share/veestadesk/lib/libveestadesk.so",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll"
    ],
    "project": "veestadesk",
    "reason": "compiled binary: environment variable of the third-party hardware-codec crate (rustdesk-org/hwcodec)"
@@ -3693,6 +3776,116 @@
    ],
    "project": "veestadesk",
    "reason": "compiled binary: log and symbol strings inside the third-party Flutter plugin rustdesk_desktop_multi_window"
+  },
+  {
+   "category": 5,
+   "count": 4,
+   "locations": [
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!desktop_multi_window_plugin.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!desktop_multi_window_plugin.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!desktop_multi_window_plugin.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!desktop_multi_window_plugin.dll"
+   ],
+   "project": "veestadesk",
+   "reason": "compiled binary: log, class and copyright strings inside the third-party Flutter plugin rustdesk_desktop_multi_window (Windows build)"
+  },
+  {
+   "category": 5,
+   "count": 5,
+   "locations": [
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!WindowInjection.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!WindowInjection.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!WindowInjection.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll"
+   ],
+   "project": "veestadesk",
+   "reason": "compiled binary: third-party privacy-mode helper (rustdesk-org/RustDeskTempTopMostWindow): window class is fixed by the injected DLL"
+  },
+  {
+   "category": 5,
+   "count": 1,
+   "locations": [
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!printer_driver_adapter.dll"
+   ],
+   "project": "veestadesk",
+   "reason": "compiled binary: third-party printer driver adapter downloaded as a prebuilt upstream binary"
+  },
+  {
+   "category": 5,
+   "count": 14,
+   "locations": [
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe",
+    "artifacts/client/windows/veestadesk-windows-x64.exe"
+   ],
+   "project": "veestadesk",
+   "reason": "compiled binary: files of the third-party printer driver package; their names are fixed by the driver's INF and catalogue"
+  },
+  {
+   "category": 5,
+   "count": 20,
+   "locations": [
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!libveestadesk.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll"
+   ],
+   "project": "veestadesk",
+   "reason": "compiled binary: third-party printer driver package (driver / INF / archive names fixed by the upstream binary)"
+  },
+  {
+   "category": 5,
+   "count": 6,
+   "locations": [
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/rustdeskprinterdriver.cat",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriver.inf",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriver-manifest.ini",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter.dll",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter-PipelineConfig.xml",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriver.gpd"
+   ],
+   "project": "veestadesk",
+   "reason": "packaged file name: files of the third-party printer driver package; their names are fixed by the driver's INF and catalogue"
+  },
+  {
+   "category": 5,
+   "count": 4,
+   "locations": [
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriver-manifest.ini",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter-PipelineConfig.xml",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriverRenderFilter-PipelineConfig.xml",
+    "artifacts/client/windows/veestadesk-windows-x64-portable.zip!drivers/RustDeskPrinterDriver/RustDeskPrinterDriver.gpd"
+   ],
+   "project": "veestadesk",
+   "reason": "packaged file: third-party printer driver package (driver / INF / archive names fixed by the upstream binary)"
   }
  ],
  "unexplained": []

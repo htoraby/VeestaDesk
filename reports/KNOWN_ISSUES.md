@@ -18,7 +18,7 @@
 
 ## Platforms
 
-5. **Windows client:** <!-- WINDOWS-BUILD-STATUS -->
+5. **Windows client: built, not tested on Windows.** The `.exe`, `.msi` and portable zip were produced on a GitHub Actions Windows runner and `veestadesk.exe --version` ran there, but nothing was installed or used: installer, service, shortcuts, URL handler, drivers, remote sessions and coexistence with RustDesk on Windows are untested. Windows SmartScreen will warn because the files are unsigned.
 6. Windows shell objects use the identifier form (`VeestaDesk.lnk`,
    Add/Remove Programs "VeestaDesk", service "VeestaDesk Service", printer
    "VeestaDesk Printer"). They are consistent, but not the display form;

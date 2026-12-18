@@ -164,6 +164,8 @@ class Audit:
     def scan_binary(self, project, label, path):
         try:
             out = subprocess.run(["strings", "-n", "6", path], capture_output=True, check=True).stdout
+            # Windows binaries keep much of their text as UTF-16.
+            out += b"\n" + subprocess.run(["strings", "-el", "-n", "6", path], capture_output=True, check=True).stdout
         except (OSError, subprocess.CalledProcessError):
             return
         text = out.decode("utf-8", "replace")
@@ -204,6 +206,12 @@ class Audit:
                     self.scan_deb(project, rel, path)
                 elif name.endswith(".rpm"):
                     self.scan_rpm(project, rel, path)
+                elif name.endswith(".zip"):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        subprocess.run(["unzip", "-q", path, "-d", tmp], check=False)
+                        self.scan_tree(project, rel, tmp)
+                elif name.endswith(".msi"):
+                    self.notes.append(f"{rel}: MSI contents are not unpacked by the audit (same binaries as the portable zip)")
                 elif name.endswith((".tar.gz", ".tgz")):
                     with tempfile.TemporaryDirectory() as tmp:
                         subprocess.run(["tar", "-xzf", path, "-C", tmp], check=False)
@@ -214,7 +222,8 @@ class Audit:
     @staticmethod
     def is_elf(path):
         try:
-            return open(path, "rb").read(4) == b"\x7fELF"
+            head = open(path, "rb").read(4)
+            return head == b"\x7fELF" or head[:2] == b"MZ"     # ELF or Windows PE
         except OSError:
             return False
 

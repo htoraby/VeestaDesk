@@ -1,10 +1,13 @@
 # Building Veesta Desk for Windows
 
-> **Status: prepared, not executed.** No Windows build of Veesta Desk has been
-> produced or tested. The workflows below have never run, and none of the
-> Windows-specific source changes (runner, MSI, portable packer, installer code
-> in `src/platform/windows.rs`) has been compiled. The first run is expected to
-> need fixes.
+> **Status: built on GitHub Actions, not tested on Windows.** The workspace
+> workflow `.github/workflows/build-windows.yml` produced the installer `.exe`,
+> the `.msi` and the portable zip on a `windows-2022` runner on 2026-12-18 (run
+> 4; see `reports/BUILD_REPORT.md` for the three fixes it took). The build was
+> compiled and `veestadesk.exe --version` checked on the runner; nobody has
+> installed or used it on Windows yet, and the files are unsigned. The copy of
+> the workflow inside the client repository
+> (`.github/workflows/veestadesk-windows.yml`) has not been executed.
 
 ## 1. Why a Windows machine is required
 

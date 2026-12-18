@@ -34,7 +34,7 @@ find client server -type f ! -name '.gitkeep' | LC_ALL=C sort | xargs -r sha256s
   echo
   echo "Verify with \`sha256sum -c SHA256SUMS\` in this directory."
   echo
-  echo "No Windows, macOS, Android or iOS artifact has been built; those directories are intentionally empty."
+  echo "The Windows files come from the GitHub Actions workflow .github/workflows/build-windows.yml (unsigned). No macOS, Android or iOS artifact has been built; those directories are intentionally empty."
 } > MANIFEST.md
 for d in client/windows client/macos client/android client/ios server/windows server/docker; do mkdir -p "$d"; [ -n "$(ls -A "$d")" ] || echo "No artifact has been built for this platform yet. See documentation/." > "$d/README.md"; done
 cat SHA256SUMS

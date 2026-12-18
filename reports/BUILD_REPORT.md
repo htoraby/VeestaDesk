@@ -34,7 +34,7 @@ failures.**
 | Linux server, glibc | **built** (about 1 min incremental) | `veestadesk-hbbs`, `veestadesk-hbbr`, `veestadesk-utils` |
 | Linux server, static (musl) | **built** (2 min 56 s) | same three binaries, statically linked; shipped in the release archive |
 | Linux client | **built** (cargo 7-10 min with third-party crates cached, Flutter about 2 min) | `.deb`, `.rpm`, `-suse.rpm` |
-| Windows client | see below | |
+| Windows client | **built** on GitHub Actions (see below) | `.exe`, `.msi`, portable zip |
 | macOS, Android, iOS clients | **not built** | no SDKs / signing identities in this environment; sources reviewed only |
 | Server Windows GUI (`ui/`) | **not built** | Windows-only Tauri application |
 | Docker images | **not built** | deferred by the project owner |
@@ -54,7 +54,10 @@ repository as `.github/workflows/veestadesk-windows.yml`). No code signing.
 | --- | --- |
 | 1 | failed restoring sources: newer git resolved the relative submodule URL against the upstream remote. Fixed in `scripts/setup/fetch-sources.sh`. |
 | 2 | bridge generation and the third-party `RustDeskTempTopMostWindow` build succeeded; the Windows job failed because the runner image has no `unzip` for the pinned Flutter setup action. Fixed by adding a step. |
-| 3 | <!-- WINDOWS-BUILD-STATUS --> |
+| 3 | **built** (native libraries 50 min, client 30 min). MSI and unpacked application correct; the self-extracting `.exe` was only 363 KB: the packer's payload-marker length constant still assumed the old 8-byte name, so the payload was never recognised and was optimised away. Fixed in `libs/portable/src/bin_reader.rs`. |
+| 4 | **built, all three artifacts correct**: `veestadesk-windows-x64.exe` (25.7 MB), `veestadesk-windows-x64.msi` (26.7 MB), `veestadesk-windows-x64-portable.zip`. `veestadesk.exe --version` reports 1.5.5 on the runner. |
+
+The Windows build was **compiled and its `--version` checked on the runner; it has not been installed or run interactively** (no remote session, installer, service or driver test on Windows). Artifacts are unsigned. The remote-printer driver step is optional in the workflow and was included in this run.
 
 ## Build errors met and fixed
 
