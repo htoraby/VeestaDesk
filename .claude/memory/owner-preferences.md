@@ -35,3 +35,42 @@ the assistant's reading, not the owner's words.
   as hidden for memory and other thing related to ... claude works".
 - **Applied as:** project instructions in `.claude/CLAUDE.md`, memory notes in
   `.claude/memory/`. Nothing Claude-specific lives elsewhere in the repo.
+
+## Compile the company server in as the default
+- **Asked:** 2026-12-18, by the owner, after giving the server details
+  (ID server `2.144.25.25:21116`, relay `2.144.25.25:21117`, public key
+  `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=`): "above settings can be
+  include in code".
+- **Applied as:** `DEFAULT_ID_SERVER`, `DEFAULT_RELAY_SERVER` and
+  `DEFAULT_SERVER_PUBLIC_KEY` in `hbb_common/src/branding.rs` are the defaults
+  used while Settings → Network is empty; user settings still win; each can be
+  replaced (or emptied) at build time with `VEESTADESK_ID_SERVER`,
+  `VEESTADESK_RELAY_SERVER`, `VEESTADESK_SERVER_PUBLIC_KEY`. API server and
+  update URL still have no default. Supersedes the "no compiled-in service
+  endpoint" note in the veesta.com entry above.
+- **Interpretation:** the key is a public key, so embedding it is safe; the
+  server's private key must be backed up, and moving to a DNS name later is
+  advisable (documented in `documentation/CLIENT_CONFIGURATION.md`).
+
+## Website is www.veesta.com
+- **Asked:** 2026-12-18: "in About, the web site is www.veesta.com not
+  veesta.com".
+- **Applied as:** product web pages default to `https://www.veesta.com`
+  (website, `/docs/en`, `/docs/en/technical-support`, `/privacy.html`,
+  `/download`) in `branding.rs` and `flutter/lib/web/bridge.dart`.
+  `COMPANY_DOMAIN` stays `veesta.com`. Supersedes "product web pages default
+  to `veesta.com`" in the veesta.com entry above.
+
+## No RustDesk licence link or attribution box in About
+- **Asked:** 2026-12-18: the owner asked to remove the "Open-source licenses:
+  RustDesk (AGPL-3.0)" link and the blue attribution box from the About page.
+- **Applied as:** removed from the desktop and mobile Flutter About pages. Do
+  not re-add them (also not when merging upstream changes to those pages). A
+  "Source code" link is shown only when `VEESTADESK_SOURCE_URL` is set. The
+  licence and upstream attribution stay in `LICENCE` / `NOTICE.md` (shipped in
+  the packages under `/usr/share/doc/veestadesk`), the MSI licence text and the
+  source.
+- **Interpretation:** AGPL-3.0 still requires offering the Corresponding Source
+  and preserving legal notices; recommend setting `VEESTADESK_SOURCE_URL` for
+  release builds and leave the legal assessment to the owner and counsel
+  (`documentation/LICENSE_COMPLIANCE.md` §4).

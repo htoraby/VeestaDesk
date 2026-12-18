@@ -9,7 +9,7 @@ release process before the first public distribution.
 
 | Project | Licence file | Licence | Upstream copyright strings |
 | --- | --- | --- | --- |
-| RustDesk client 1.5.5 | `LICENCE` | GNU Affero General Public License v3 (text "Version 3, 19 November 2007") | `Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved.` (`Cargo.toml` and `libs/portable/Cargo.toml` `LegalCopyright`, `flutter/windows/runner/Runner.rc`, `flutter/macos/Runner/Configs/AppInfo.xcconfig`); About page `Copyright © <year> Purslane Tech Pte. Ltd.`; crate `authors = ["rustdesk <info@rustdesk.com>"]` |
+| RustDesk client 1.5.5 | `LICENCE` | GNU Affero General Public License v3 (text "Version 3, 19 November 2007") | `Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved.` (`Cargo.toml` and `libs/portable/Cargo.toml` `LegalCopyright`, `flutter/windows/runner/Runner.rc`, `flutter/macos/Runner/Configs/AppInfo.xcconfig`); upstream About page `Copyright © <year> Purslane Tech Pte. Ltd.` (removed from the Veesta Desk Flutter About page, see §4); crate `authors = ["rustdesk <info@rustdesk.com>"]` |
 | RustDesk Server 1.1.16 | `LICENSE` | AGPL-3.0 (same text) | `debian/copyright`: `Copyright 2022 open-trade <info@rustdesk.com>`, `License: AGPL-3.0`; `--help` author `Purslane Ltd. <info@rustdesk.com>` (`src/common.rs`, `src/hbbr.rs`); `authors = ["rustdesk <info@rustdesk.com>"]` |
 | hbb_common (both pins) | — (no licence file in the repository) | distributed as part of the two projects above | — |
 
@@ -37,7 +37,7 @@ distributed under AGPL-3.0 as a whole.
 | libjpeg-turbo | vcpkg, static | IJG + BSD-3-Clause (+ zlib for parts) |
 | mfx-dispatch | vcpkg, static | MIT-style (Intel) |
 | amd-amf, ffnvcodec headers | vcpkg | AMD notice / MIT-style (NVIDIA headers) |
-| Sciter | `sciter-rs` bindings (MIT) are compiled into desktop builds; the Sciter engine library (`libsciter-gtk.so`, `sciter.dll`, `libsciter.dylib`) is proprietary | only bundled by `build.py`'s legacy (non-Flutter) packaging path, which Veesta Desk does not use; **do not ship it** |
+| Sciter | `sciter-rs` bindings (MIT) are compiled into desktop builds; the Sciter engine library (`libsciter-gtk.so`, `sciter.dll`, `libsciter.dylib`) is proprietary, third-party software | not part of the Flutter builds. The **32-bit Windows build** (job `build-windows-x86` in `.github/workflows/build-windows.yml`, legacy Sciter UI) downloads the 32-bit `sciter.dll` from the `c-smile/sciter-sdk` repository at a pinned commit and SHA-256 and puts it into its package, as upstream does. Before distributing that build, check Sciter's own licence terms for redistribution, and have counsel review shipping a proprietary library together with an AGPL-3.0 program (see §8) |
 | Windows drivers from `rustdesk-org` (IDD virtual display, printer driver, privacy-mode helper DLL) | fetched by the upstream Windows CI as signed binaries | their own licences; check before shipping a Windows build |
 | WiX UI dialogs (`res/msi/Package/UI/*.wxs`), WiX extension strings | MSI build | Microsoft Reciprocal License / Microsoft copyright headers kept |
 
@@ -48,8 +48,8 @@ The licence files of the vcpkg libraries are installed by vcpkg under
 
 | Item | Where |
 | --- | --- |
-| Licence texts | client `LICENCE`, server `LICENSE` (unchanged; excluded from rebranding in `scripts/branding/rebrand.py`); server release tarball contains `LICENSE` and `NOTICE.md` |
-| Upstream copyright in the product | About page (desktop `flutter/lib/desktop/pages/desktop_setting_page.dart`, mobile `flutter/lib/mobile/pages/settings_page.dart`): `RustDesk: Copyright © <year> Purslane Tech Pte. Ltd.`; Windows version resource and Cargo metadata `LegalCopyright = "Based on RustDesk, Copyright © 2026 Purslane Tech Pte. Ltd. Licensed under AGPL-3.0."` (`Cargo.toml`, `libs/portable/Cargo.toml`, `Runner.rc`); macOS `PRODUCT_COPYRIGHT` (same text) |
+| Licence texts | client `LICENCE`, server `LICENSE` (unchanged; excluded from rebranding in `scripts/branding/rebrand.py`); the client `.deb` installs `LICENCE` as `/usr/share/doc/veestadesk/copyright` and `NOTICE.md` next to it, the `.rpm` installs `LICENCE` and `NOTICE.md` to `/usr/share/doc/veestadesk/` (`build.py`, `res/rpm-flutter*.spec`); MSI licence page `res/msi/Package/License.rtf`; server release tarball contains `LICENSE` and `NOTICE.md` |
+| Upstream copyright in the product | Windows version resource and Cargo metadata `LegalCopyright = "Based on RustDesk, Copyright © 2026 Purslane Tech Pte. Ltd. Licensed under AGPL-3.0."` (`Cargo.toml`, `libs/portable/Cargo.toml`, `Runner.rc`); macOS `PRODUCT_COPYRIGHT` (same text); legacy Sciter UI About box (`src/ui/index.tis`). The Flutter About page no longer shows it (removed at the owner's request on 2026-12-18, §4). |
 | Upstream attribution constants | `hbb_common/src/branding.rs`: `UPSTREAM_NAME`, `UPSTREAM_URL`, `UPSTREAM_SERVER_URL`, `UPSTREAM_COPYRIGHT`, `LICENSE_NAME` |
 | `NOTICE.md` | both repositories: derivative statement, upstream copyright, list of modifications, no-affiliation and no-warranty statements; server adds the AGPL §13 network-use notice |
 | Authorship metadata | `authors = ["rustdesk <info@rustdesk.com>"]` kept in both `Cargo.toml` (protected in `rules.py`, category 7) |
@@ -66,12 +66,28 @@ without making the audit or the review diff show it.
 
 | Place | Text / mechanism |
 | --- | --- |
-| Client About page (desktop and mobile) | translation key `derivative-notice` — English: "Veesta Desk is a modified version of RustDesk, Copyright (c) Purslane Tech Pte. Ltd. and the RustDesk contributors, and is licensed under the GNU Affero General Public License v3.0." (English in `src/lang/en.rs`, Persian in `src/lang/fa.rs`; the other language files leave it empty, so `src/lang.rs` falls back to the English text); links "Source code" (when `VEESTADESK_SOURCE_URL` is set) and "Open-source licenses: RustDesk (AGPL-3.0)" |
-| Legacy UI | `src/ui/index.tis` shows the same key (UI not built) |
+| Client About page, Flutter (desktop `flutter/lib/desktop/pages/desktop_setting_page.dart`, mobile `flutter/lib/mobile/pages/settings_page.dart`) | **No derivative notice any more.** At the owner's request (2026-12-18) the link "Open-source licenses: RustDesk (AGPL-3.0)" and the blue box with the derivative notice and the upstream copyright were removed. The page shows version, build date, fingerprint, privacy and website links, and a "Source code" link **only** when the build sets `VEESTADESK_SOURCE_URL`. Do not re-add the removed items without the owner's agreement. |
+| Packages | `LICENCE` and `NOTICE.md` (derivative statement, upstream copyright, modifications) in `/usr/share/doc/veestadesk/` of the `.deb` and `.rpm` |
 | Windows installer | MSI licence page `res/msi/Package/License.rtf`, replaced with an AGPL-3.0 notice naming RustDesk and its copyright holders and saying the source is available from the distributor |
+| Legacy Sciter UI (32-bit Windows build) | Same as the Flutter About page since 2026-12-18: no derivative notice; a "Source code" link when `VEESTADESK_SOURCE_URL` is set; plus a credit line for the Sciter engine (`showAbout()` in `src/ui/index.tis`). |
 | Windows file properties / macOS "Get Info" | `LegalCopyright` / `PRODUCT_COPYRIGHT` "Based on RustDesk, …" |
+| Source code | `hbb_common/src/branding.rs` (`UPSTREAM_*` constants and module comment), `NOTICE.md` and README of both repositories |
 | READMEs | client and server `README.md` start with the "modified version of RustDesk" statement |
 | Server | `--help` author line; Debian package descriptions ("Veesta Desk Server is a modified version of RustDesk Server (AGPL-3.0)") |
+
+**What this means for compliance.** AGPL-3.0 requires that users who receive
+the program can obtain its **Corresponding Source** (§6, and §13 for users
+who interact with it over a network), and that the **legal notices are
+preserved** (§4, §5, §7). With the About notice removed, the running Flutter
+client itself no longer tells users that it is AGPL software derived from
+RustDesk or where its source is; the licence and attribution remain in
+`LICENCE` and `NOTICE.md` shipped in the packages, in the MSI licence text
+and in the source. The owner should therefore **set `VEESTADESK_SOURCE_URL`
+for every release build**, so that the application itself offers the source
+(the "Source code" link appears only then). Whether removing the in-app
+notice is acceptable — in particular for "Appropriate Legal Notices" in an
+interactive user interface (§0 and §5(d)) — is the owner's decision, to be
+reviewed with counsel before distribution. This document does not decide it.
 
 ## 5. Obligations when distributing binaries (AGPL-3.0 §§4–6)
 
@@ -90,7 +106,8 @@ container image) is a conveyance of object code. For each one:
    - ship the source alongside the binary (§6a/b), or
    - offer it from a network server at no charge, with clear directions next
      to the binary download (§6d). Set `VEESTADESK_SOURCE_URL` at build time
-     so the About page links to it.
+     so the About page links to it; since the About notice was removed this
+     link is the only in-app pointer to the source.
    The source exports produced by `scripts/release/export-sources.sh`
    (incremental git bundles in `sources/`) depend on the public upstream
    repositories; for a self-contained offer publish the three repositories
@@ -106,9 +123,11 @@ container image) is a conveyance of object code. For each one:
 
 | Gap | Evidence | Fix |
 | --- | --- | --- |
-| The client `.deb` and `.rpm` do not install the licence text or `NOTICE.md` | `dpkg-deb -c veestadesk-1.5.5.deb` and `rpm -qlp veestadesk-1.5.5-0.x86_64.rpm` list only `flutter_assets/NOTICES.Z` | install `LICENCE` and `NOTICE.md` to `/usr/share/doc/veestadesk/` (and a `copyright` file for Debian) in `build.py` / the spec files |
+| Client `.deb` / `.rpm` licence text | fixed in the sources: `build.py` and `res/rpm-flutter*.spec` install `LICENCE` and `NOTICE.md` to `/usr/share/doc/veestadesk/` (client commit `834ee22e1`) | verify the package contents on each release |
 | MSI says the full licence is "installed with the program (LICENCE)" | `res/msi/Package/License.rtf`; no licence file found in the WiX sources | add `LICENCE` (and `NOTICE.md`) as MSI components, or change the text |
-| `VEESTADESK_SOURCE_URL` is not set | `branding.rs` default is empty | decide the source location and set it in release builds |
+| `VEESTADESK_SOURCE_URL` is not set | `branding.rs` default is empty; since 2026-12-18 the About page has no other licence or attribution text | decide the source location and set it in release builds (§4) |
+| In-app notice removed from the Flutter About page | owner's request, 2026-12-18 | owner's decision; review with counsel (§4) |
+| 32-bit Windows build bundles the proprietary `sciter.dll` | `.github/workflows/build-windows.yml`, job `build-windows-x86` | check Sciter's redistribution terms and review with counsel before distributing that build |
 | No consolidated notice for Rust crates and vcpkg libraries | only Flutter's `NOTICES.Z` is generated | generate a third-party notice file (e.g. with a cargo licence-collection tool over `Cargo.lock`, plus the vcpkg `share/*/copyright` files) and ship it |
 | Server release tarball | contains `LICENSE`, `NOTICE.md`, `README.md` | none (verify on each release) |
 
@@ -156,7 +175,9 @@ client if it is ever offered as a network service. Practical steps:
   crates and native libraries (open gap above).
 - Re-check the FFmpeg licence line in the vcpkg build log for every platform
   and feature set (hardware codec features differ per platform).
-- Do not ship the proprietary Sciter engine.
+- Do not ship the proprietary Sciter engine with the Flutter builds. The
+  32-bit Windows (Sciter UI) build needs it; settle its licence (§2) before
+  distributing that build.
 - Before shipping Windows builds, confirm the licences of the
   `rustdesk-org` driver binaries fetched by CI.
 
@@ -164,12 +185,13 @@ client if it is ever offered as a network service. Practical steps:
 
 - [ ] `LICENCE` / `LICENSE` unchanged; included in every package and installer
 - [ ] `NOTICE.md` present, lists the upstream base (tag and commit) and the modifications
-- [ ] About page shows the derivative notice, the upstream copyright and a working "Source code" link (`VEESTADESK_SOURCE_URL` set)
+- [ ] `VEESTADESK_SOURCE_URL` set, so the About page shows a working "Source code" link (the derivative notice and licence link were removed from the Flutter About page at the owner's request; decision reviewed with counsel)
+- [ ] `LICENCE` and `NOTICE.md` present in `/usr/share/doc/veestadesk/` of every Linux package
 - [ ] Corresponding Source published for the exact release commits (client, server, both hbb_common fork branches, workspace scripts)
 - [ ] Server operators informed of AGPL §13 (README, NOTICE); hosted service links to its source
 - [ ] Package metadata declares `AGPL-3.0` (deb `copyright`, rpm `License`, PKGBUILD `license`, Debian server packages)
 - [ ] Third-party notice file generated from `Cargo.lock`, `pubspec.lock` and vcpkg; FFmpeg licence line checked
-- [ ] No proprietary Sciter library in any package
+- [ ] No proprietary Sciter library in any Flutter package; for the 32-bit Sciter build, Sciter's redistribution terms checked
 - [ ] `scripts/test/branding-audit.py --artifacts artifacts` passes (no upstream branding, upstream artwork absent)
 - [ ] Binaries signed with Veesta keys only; no upstream keys trusted or included
 - [ ] No added restrictions in installer texts or terms of service

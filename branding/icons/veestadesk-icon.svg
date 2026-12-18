@@ -1,12 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <title>Veesta Desk — TEMPORARY placeholder application icon (not official company artwork)</title>
+  <!-- TEMPORARY placeholder artwork, not official company artwork. Mark: a solid D with the letter V cut out of it (negative space). Paths only; no text, fonts or external references. -->
   <defs>
     <linearGradient id="vd-bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#14b8a6"/>
       <stop offset="1" stop-color="#0f766e"/>
     </linearGradient>
   </defs>
-  <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224" fill="url(#vd-bg)"/>
-  <path fill="#ffffff" d="M120 300h105l97 310 97-310h105L375 724H269z"/>
-  <path fill="#ffffff" fill-rule="evenodd" d="M560 300h132a212 212 0 0 1 0 424H560zM656 396v232h36a116 116 0 0 0 0-232z"/>
+  <g>
+    <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224" fill="url(#vd-bg)"/>
+    <path fill="#064e47" fill-opacity="0.22" transform="translate(0 18)" d="M230.8 196H512A316 316 0 0 1 512 828H230.8A34.8 34.8 0 0 1 196 793.2V230.8A34.8 34.8 0 0 1 230.8 196Z"/>
+    <path fill="#ffffff" fill-rule="evenodd" d="M230.8 196H512A316 316 0 0 1 512 828H230.8A34.8 34.8 0 0 1 196 793.2V230.8A34.8 34.8 0 0 1 230.8 196ZM283.8 318L407.7 318L489.9 505.9L572 318L695.9 318L521.8 716.1L458 716.1Z"/>
+  </g>
 </svg>

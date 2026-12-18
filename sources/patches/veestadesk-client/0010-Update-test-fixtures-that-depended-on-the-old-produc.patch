@@ -1,7 +1,7 @@
 From 70f1bdfb76582453cf3ea5e57637f127eccb8772 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 23:07:12 +0000
-Subject: [PATCH 10/17] Update test fixtures that depended on the old product
+Subject: [PATCH 10/19] Update test fixtures that depended on the old product
  name
 
 - The sample payload of the update-verification tests was renamed, so its

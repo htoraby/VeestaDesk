@@ -1,6 +1,6 @@
 PASS  ID server and relay server are listening
 PASS  permanent password set through the CLI
-PASS  host has an ID (6096426)
+PASS  host has an ID (170414324)
 PASS  host registered its public key with the ID server
 PASS  host confirmed the server key
 PASS  configuration lives in ~/.config/veestadesk
@@ -18,6 +18,11 @@ PASS  the connection itself was reachable (the rejection is the password check)
 PASS  no remote picture with a wrong server key
 PASS  client reports 'Key mismatch'
 PASS  ID server refused the request (invalid key)
-PASS  client stays idle and says no ID server is configured
-PASS  no upstream server is contacted or mentioned
-PASS  unconfigured client sent nothing to the ID server
+PASS  host changed its ID through the server (170414324 -> vdtest-28host)
+PASS  ID server renamed the peer
+PASS  host reports the new ID
+PASS  session by the new ID shows the host screen
+PASS  the old ID no longer reaches the host
+PASS  another user cannot claim the ID from the command line (Installation and administrative privileges required!)
+PASS  default ID server and its public key are compiled in
+PASS  no upstream server is compiled in

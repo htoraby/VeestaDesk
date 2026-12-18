@@ -1,2 +1,1 @@
-Changing this file on a claude/* branch starts .github/workflows/build-windows.yml.
-run: 4 (2026-12-18) portable packer payload marker length
+run: 5 (x64 + x86, default server, new icon)

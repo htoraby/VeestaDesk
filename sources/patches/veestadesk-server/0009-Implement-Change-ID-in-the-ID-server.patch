@@ -1,0 +1,182 @@
+From 6b839a591cb2c59d52a301a4f7325159ae71e487 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 16:55:29 +0000
+Subject: [PATCH 09/10] Implement Change ID in the ID server
+
+A TCP RegisterPk carrying old_id is a rename request. Accept it when it
+presents the machine UUID registered for the old ID, comes from the address
+the device last registered from, the new ID is well formed and nobody else
+owns it; the key, UUID and database row are kept. Requests without old_id
+are answered NOT_SUPPORT as before. Also picks up the hbb_common defaults.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ libs/hbb_common          |  2 +-
+ src/database.rs          | 11 +++++++
+ src/peer.rs              | 36 ++++++++++++++++++++++
+ src/rendezvous_server.rs | 65 ++++++++++++++++++++++++++++++++++++++--
+ 4 files changed, 111 insertions(+), 3 deletions(-)
+
+diff --git a/libs/hbb_common b/libs/hbb_common
+index 11d4543..101750d 160000
+--- a/libs/hbb_common
++++ b/libs/hbb_common
+@@ -1 +1 @@
+-Subproject commit 11d4543a7c9a365253c916021b7f518bd461cb7c
++Subproject commit 101750d3ccd9b7fcc709903ce43ce101f5b3c274
+diff --git a/src/database.rs b/src/database.rs
+index fa1b6ed..3506381 100644
+--- a/src/database.rs
++++ b/src/database.rs
+@@ -142,6 +142,17 @@ impl Database {
+         .await?;
+         Ok(())
+     }
++
++    /// Give the peer row `guid` a new ID. The unique index on `id` rejects
++    /// an ID that is already taken.
++    pub async fn change_id(&self, guid: &Vec<u8>, id: &str) -> ResultType<()> {
++        sqlx::query("update peer set id=? where guid=?")
++            .bind(id)
++            .bind(guid)
++            .execute(self.pool.get().await?.deref_mut())
++            .await?;
++        Ok(())
++    }
+ }
+ 
+ #[cfg(test)]
+diff --git a/src/peer.rs b/src/peer.rs
+index 4ca87cf..3876050 100644
+--- a/src/peer.rs
++++ b/src/peer.rs
+@@ -132,6 +132,42 @@ impl PeerMap {
+         register_pk_response::Result::OK
+     }
+ 
++    /// Move `peer` from `old_id` to `new_id`, in the database and in memory.
++    /// Fails with `ID_EXISTS` when another registered peer owns `new_id`.
++    pub(crate) async fn change_id(
++        &mut self,
++        old_id: &str,
++        new_id: &str,
++        peer: LockPeer,
++    ) -> register_pk_response::Result {
++        // Hold the map lock for the whole rename so two requests cannot both
++        // claim the same ID.
++        let mut map = self.map.write().await;
++        if let Some(other) = map.get(new_id) {
++            if !Arc::ptr_eq(other, &peer) && !other.read().await.uuid.is_empty() {
++                return register_pk_response::Result::ID_EXISTS;
++            }
++        }
++        match self.db.get_peer(new_id).await {
++            Ok(None) => {}
++            Ok(Some(_)) => return register_pk_response::Result::ID_EXISTS,
++            Err(err) => {
++                log::error!("db.get_peer failed: {}", err);
++                return register_pk_response::Result::SERVER_ERROR;
++            }
++        }
++        let guid = peer.read().await.guid.clone();
++        if !guid.is_empty() {
++            if let Err(err) = self.db.change_id(&guid, new_id).await {
++                log::error!("db.change_id failed: {}", err);
++                return register_pk_response::Result::SERVER_ERROR;
++            }
++        }
++        map.remove(old_id);
++        map.insert(new_id.to_owned(), peer);
++        register_pk_response::Result::OK
++    }
++
+     #[inline]
+     pub(crate) async fn get(&self, id: &str) -> Option<LockPeer> {
+         let p = self.map.read().await.get(id).cloned();
+diff --git a/src/rendezvous_server.rs b/src/rendezvous_server.rs
+index dff45eb..e2e7078 100644
+--- a/src/rendezvous_server.rs
++++ b/src/rendezvous_server.rs
+@@ -545,8 +545,10 @@ impl RendezvousServer {
+                     msg_out.set_test_nat_response(res);
+                     Self::send_to_sink(sink, msg_out).await;
+                 }
+-                Some(rendezvous_message::Union::RegisterPk(_)) => {
+-                    let res = register_pk_response::Result::NOT_SUPPORT;
++                Some(rendezvous_message::Union::RegisterPk(rk)) => {
++                    // Over TCP this message is the "change ID" request:
++                    // `old_id` is the current ID, `id` the requested one.
++                    let res = self.handle_change_id(rk, addr).await;
+                     let mut msg_out = RendezvousMessage::new();
+                     msg_out.set_register_pk_response(RegisterPkResponse {
+                         result: res.into(),
+@@ -880,6 +882,65 @@ impl RendezvousServer {
+         Ok(())
+     }
+ 
++    /// Rename a registered peer (`old_id` -> `id`).
++    ///
++    /// The request is accepted only when it proves knowledge of the machine
++    /// UUID stored for `old_id` and comes from the address that peer last
++    /// registered from, the requested ID is well formed, and no other peer
++    /// owns it. The public key, UUID and database row are kept, so the device
++    /// keeps its identity and simply answers to the new ID.
++    async fn handle_change_id(
++        &mut self,
++        rk: RegisterPk,
++        addr: SocketAddr,
++    ) -> register_pk_response::Result {
++        use register_pk_response::Result as R;
++        // The UDP registration path stores the address as received, which on
++        // a dual-stack socket may be the IPv4-mapped form; accept both.
++        let ip = try_into_v4(addr).ip().to_string();
++        let raw_ip = addr.ip().to_string();
++        let (old_id, id) = (rk.old_id, rk.id);
++        if old_id.is_empty() {
++            // Not a rename but a key registration over TCP (a client behind a
++            // proxy, or with UDP disabled). This server registers over UDP
++            // only; answer as it always has, which such clients tolerate.
++            return R::NOT_SUPPORT;
++        }
++        if rk.uuid.is_empty() {
++            return R::UUID_MISMATCH;
++        }
++        if !hbb_common::is_valid_custom_id(&id) {
++            return R::INVALID_ID_FORMAT;
++        }
++        if !self.check_ip_blocker(&ip, &id).await {
++            return R::TOO_FREQUENT;
++        }
++        if id == old_id {
++            return R::OK;
++        }
++        let Some(peer) = self.pm.get(&old_id).await else {
++            log::warn!("change id {} -> {}: unknown peer", old_id, id);
++            return R::UUID_MISMATCH;
++        };
++        {
++            let mut w = peer.write().await;
++            if w.uuid.is_empty() || w.uuid != rk.uuid || (w.info.ip != ip && w.info.ip != raw_ip) {
++                log::warn!("change id {} -> {} refused for {}", old_id, id, ip);
++                return R::UUID_MISMATCH;
++            }
++            if w.reg_pk.1.elapsed().as_secs() <= 6 && w.reg_pk.0 > 2 {
++                return R::TOO_FREQUENT;
++            }
++            w.reg_pk = (w.reg_pk.0 + 1, Instant::now());
++        }
++        let res = self.pm.change_id(&old_id, &id, peer).await;
++        if res == R::OK {
++            IP_CHANGES.lock().await.remove(&old_id);
++            log::info!("id changed: {} -> {} ({})", old_id, id, ip);
++        }
++        res
++    }
++
+     async fn check_ip_blocker(&self, ip: &str, id: &str) -> bool {
+         let mut lock = IP_BLOCKER.lock().await;
+         let now = Instant::now();
+-- 
+2.43.0
+

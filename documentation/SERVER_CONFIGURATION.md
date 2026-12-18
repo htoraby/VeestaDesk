@@ -7,8 +7,9 @@ the `veestadesk-utils` tool. Option descriptions are taken from the programs'
 `--help` and from the source (`src/main.rs`, `src/hbbr.rs`,
 `src/common.rs`, `src/rendezvous_server.rs`, `src/relay_server.rs`,
 `src/peer.rs`, `src/database.rs`, `src/utils.rs`). The behaviour is that of
-upstream RustDesk Server 1.1.16; only names and the version check were
-changed.
+upstream RustDesk Server 1.1.16 except for names, the version check and
+[Change ID](#change-id), which Veesta Desk Server implements and upstream's
+open-source server does not.
 
 ## `/etc/veestadesk-server/veestadesk-server.conf`
 
@@ -91,7 +92,7 @@ works without root if the file is readable, but the public key in
 | --- | --- |
 | `-p` | main port; must be ≥ 3. Also opens `p-1` and `p+2`. |
 | `-k` | see [Key enforcement](#key-enforcement). Default when not given: `-` (enforce the generated key). |
-| `-r` | relay servers announced to clients. Each entry is checked by resolving it at start; unresolvable entries are dropped (`Invalid relay-servers …` in the log). The accepted list is logged as `relay-servers=[...]`. |
+| `-r` | relay servers announced to clients. Each entry is checked by resolving it at start; unresolvable entries are dropped (`Invalid relay-servers …` in the log). The accepted list is logged as `relay-servers=[...]`. With several entries, each relay request gets the next one in rotation (`get_relay_server()` in `src/rendezvous_server.rs`). |
 | `--mask` | an IPv4 network (CIDR). Clients inside it are treated as LAN, which changes how direct/relayed connections are chosen. When set, the server's local IP is taken from `LOCAL-IP` or detected. |
 | `-R` | other rendezvous servers, for setups with several ID servers. |
 | `-s` | serial number of the rendezvous-server configuration pushed to clients. |
@@ -183,9 +184,18 @@ directory (the units share `/var/lib/veestadesk-server`). If they are not
 there yet it waits 300 ms and then generates a pair itself. Check that
 `Key:` in `hbbs.log` and `hbbr.log` is identical after the first start.
 
-Back the private key up (`backup.sh`). To change keys, stop the services,
-move both files away, start again (a new pair is generated), and give every
-client the new public key. Clients with the old key stop working.
+Back the private key up (`backup.sh`). This matters more since 2026-12-18:
+the public key of the company server (`2.144.25.25`) is compiled into every
+client ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
+If that server's `id_ed25519` is lost and the server is reinstalled with a
+new pair, every shipped client rejects it until users enter the new key or
+install a new build. To change keys, stop the services, move both files
+away, start again (a new pair is generated), and give every client the new
+public key. Clients with the old key stop working.
+
+Several ID servers compiled into one client (`VEESTADESK_ID_SERVER_2`,
+`_3`) must all run with the **same** key pair: copy `id_ed25519` and
+`id_ed25519.pub` to each. Each keeps its own peer database.
 
 You can also create a pair yourself with `veestadesk-utils genkeypair` and
 write the two base64 strings into `id_ed25519` and `id_ed25519.pub`
@@ -212,8 +222,9 @@ client reports "Key mismatch".
 Clients choose the relay in this order (client source,
 `rendezvous_mediator.rs`): the client's own **Relay Server** setting; else
 the relay announced by the ID server (`-r` / `RELAY_SERVERS`); else a relay
-compiled into the client (only while its compiled-in ID server is used);
-else the ID server's host with port + 1 (21117).
+compiled into the client (only while its compiled-in ID server is used; the
+stock build's is `2.144.25.25:21117`); else the ID server's host with
+port + 1 (21117).
 
 Typical setups:
 
@@ -223,8 +234,48 @@ Typical setups:
   the **same key pair** (copy `id_ed25519` and `id_ed25519.pub`) and the
   same `KEY`, and set `RELAY_SERVERS=relay.example.net[:port]` on the ID
   server.
+- **Several relays**: `RELAY_SERVERS=relay1.example.net,relay2.example.net`
+  (each with the same key pair); the ID server hands them out in rotation.
 - **Always relay**: `ALWAYS_USE_RELAY=Y` in the configuration file, or a
   client connecting with `--relay`.
+
+## Change ID
+
+Since 2026-12-18 `veestadesk-hbbs` implements the client's **Change ID**
+request (it used to answer "Not yet supported by the server", as the
+upstream open-source server still does). The client sends a `RegisterPk`
+message over TCP with `old_id` (current ID), `id` (requested ID) and its
+machine UUID; the server (`handle_change_id` in `src/rendezvous_server.rs`)
+answers:
+
+| Check (in this order) | Answer on failure | Client shows |
+| --- | --- | --- |
+| old ID present (a request without one is an ordinary key registration over TCP, which this server does not offer) | `NOT_SUPPORT`, as before the change | ignored by a registering client |
+| UUID present | `UUID_MISMATCH` | "Unknown error" |
+| new ID matches `^[a-zA-Z][\w-]{5,15}$` (`hbb_common::is_valid_custom_id`) | `INVALID_ID_FORMAT` | "Invalid format" |
+| source address not blocked by the server's per-IP limiter | `TOO_FREQUENT` | "Too frequent" |
+| old ID registered, the UUID equals the one stored for it, and the request comes from the IP address the device last registered from | `UUID_MISMATCH` | "Unknown error" |
+| the device has not made too many key/ID requests in the last 6 seconds (`reg_pk` counter) | `TOO_FREQUENT` | "Too frequent" |
+| no other registered device owns the new ID (memory and database) | `ID_EXISTS` | "Not available" |
+
+On success the peer is renamed in memory and in the database
+(`PeerMap::change_id` in `src/peer.rs`, `Database::change_id` in
+`src/database.rs`, which updates the `id` of the row with the device's
+`guid`). The public key, UUID and row are kept, so the device keeps its
+identity and simply answers to the new ID; the old ID stops resolving. The
+log shows `id changed: <old> -> <new> (<ip>)`; refusals are logged as
+`change id <old> -> <new> refused for <ip>`. A request for the current ID
+returns OK and changes nothing.
+
+With several ID servers each one must accept the change (the client sends it
+to all of them). Clients need a server with this change; against an older
+or upstream server they get "Not yet supported by the server". Test status:
+see `reports/TEST_REPORT.md`.
+
+Registration over **TCP** is still not offered by this server (a client with
+a proxy, "Use WebSocket" or "Disable UDP" registers that way and gets
+`NOT_SUPPORT`, exactly as before the change; `handle_tcp` has no
+`RegisterPeer` branch), so those client options do not help against it.
 
 Use an address clients can reach, never `127.0.0.1`: besides being useless
 to remote clients, the relay treats TCP connections from loopback as its

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <title>Veesta Desk — TEMPORARY placeholder monochrome glyph (tray / notification icons)</title>
-  <path fill="#ffffff" d="M60 230h134l124 396 124-396h134L386 794H250z"/>
-  <path fill="#ffffff" fill-rule="evenodd" d="M622 230h160a282 282 0 0 1 0 564H622zM746 354v316h36a158 158 0 0 0 0-316z"/>
+  <!-- TEMPORARY placeholder artwork, not official company artwork. Mark: a solid D with the letter V cut out of it (negative space). Paths only; no text, fonts or external references. -->
+  <path fill="#ffffff" fill-rule="evenodd" d="M156 112H512A400 400 0 0 1 512 912H156A44 44 0 0 1 112 868V156A44 44 0 0 1 156 112ZM223.2 266.4L391.2 266.4L484 478.6L576.8 266.4L744.8 266.4L524.4 770.4L443.6 770.4Z"/>
 </svg>

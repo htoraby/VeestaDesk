@@ -115,19 +115,40 @@ invalid key`.
 Fix: copy the exact contents of the server's `id_ed25519.pub`
 (`configure.sh --show` prints it) into the client. Common causes:
 
-- the user set an ID server but no key, and the build has a compiled-in key
-  for a different server (with no key configured, the compiled-in one is
-  used);
+- the user set an ID server but no key: with no key configured the
+  compiled-in one is used, and a stock build compiles in the **company
+  server's** key (`b5I8qg5T…`), so any other server refuses it;
+- the company server was reinstalled with a new key pair, so its key no
+  longer matches the one compiled into the clients (restore `id_ed25519`
+  from the backup);
 - the server's key pair was regenerated (data directory lost, or the server
   started in a different working directory, which creates a new pair there);
 - a stray space or a truncated key from copy and paste.
 
 ### "No server configured. Set your ID server in the network settings."
 
-Neither the user nor the build provided an ID server. The client stays idle
-on purpose (log: `No ID server is configured; not registering.`). Configure
-one ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md)) or build with
-`VEESTADESK_ID_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY`.
+Neither the user nor the build provided an ID server. A stock build has the
+company server compiled in, so this only happens with a build made with
+`VEESTADESK_ID_SERVER` set to the empty string. The client stays
+idle on purpose (log: `No ID server is configured; not registering.`).
+Configure one ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md)) or build
+without emptying the variables.
+
+### "Not yet supported by the server" when changing the ID
+
+The ID server does not implement Change ID: an upstream open-source server or
+a Veesta Desk Server older than 2026-12-18. Update the server
+([SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md#change-id)). Other
+answers: "Not available" (ID taken), "Invalid format" (must match
+`^[a-zA-Z][\w-]{5,15}$`), "Too frequent" (wait and retry), "Unknown error"
+(the server refused: the request did not come from the device's registered
+address with its machine UUID).
+
+### Account / Login is missing from the settings
+
+Expected: the account pages appear only when an API server is compiled in
+or entered in Settings → Network → API Server. Veesta Desk Server has no
+account service ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#account-pages)).
 
 ### Relayed sessions fail when testing on one machine over 127.0.0.1
 
@@ -161,7 +182,8 @@ id = '700800900'
 2. On the server: `sudo /opt/veestadesk-server/deploy/status.sh` (services
    active, sockets listening) and `logs.sh -n 200`.
 3. If the ID server runs on a port other than 21116, clients must use
-   `host:port`.
+   `host:port`. For clients behind a restrictive firewall see
+   [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md#clients-behind-a-restrictive-firewall).
 4. Direct connections need hole punching; behind strict NATs sessions go
    through the relay. If relayed sessions fail, check that the relay address
    the clients use is reachable (see the order in

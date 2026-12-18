@@ -15,20 +15,23 @@ the client is based on RustDesk 1.5.5 and the server on RustDesk Server
 1.1.16, both under the GNU AGPL v3.0. The network protocol, encryption, key
 exchange, password handling and ports (21115-21119) are unchanged from
 upstream. What changed is the identity (names, identifiers, artwork, web
-pages under `veesta.com`) and the defaults: **no ID, relay, API or update
-server and no server key is compiled into the client**, and self-update is
-off unless a build supplies its own release repository and signing key.
+pages under `www.veesta.com`) and the defaults: the **company's own server**
+(ID server `2.144.25.25:21116`, relay `2.144.25.25:21117` and its public
+key) is compiled into the client as the default, no upstream server is ever
+used, there is **no API or update server**, and self-update is off unless a
+build supplies its own release repository and signing key. The server also
+supports **Change ID**, which upstream's open-source server does not.
 
 ## Documents
 
 | Document | What it covers |
 | --- | --- |
 | [BUILD_LINUX.md](BUILD_LINUX.md) | Building the Linux x86-64 client and its `.deb` on Ubuntu 24.04 with the workspace scripts |
-| [BUILD_WINDOWS.md](BUILD_WINDOWS.md) | Building the Windows client |
+| [BUILD_WINDOWS.md](BUILD_WINDOWS.md) | Building the Windows client (x64 Flutter; 32-bit Sciter build in progress) |
 | [BUILD_SERVER.md](BUILD_SERVER.md) | Building the server (glibc and static musl), running its tests |
-| [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md) | Installing the server on a systemd Linux host, layout, ports, backup, update, uninstall, running without systemd |
-| [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md) | `veestadesk-server.conf`, command-line options, environment variables, the key pair, relay settings, `veestadesk-utils` |
-| [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md) | Pointing clients at a server (UI, command line, build-time `VEESTADESK_*` variables), file locations, URL scheme, updates |
+| [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md) | Installing the server on a systemd Linux host, layout, ports, clients behind a restrictive firewall, backup, update, uninstall, running without systemd |
+| [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md) | `veestadesk-server.conf`, command-line options, environment variables, the key pair, relay settings, Change ID, `veestadesk-utils` |
+| [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md) | The built-in server, pointing clients at another server (UI, command line, build-time `VEESTADESK_*` variables), changing the ID, account pages, file locations, URL scheme, how clients learn about updates |
 | [DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md) | Status of container deployment (deferred) and what it would take |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Problems met during the work and their fixes, plus common operational problems |
 | [BRANDING_GUIDE.md](BRANDING_GUIDE.md) | How the rebranding is done (rules, artwork, audit) |
@@ -39,9 +42,10 @@ Reports (in [`../reports/`](../reports/)):
 
 - [PROJECT_STATUS.md](../reports/PROJECT_STATUS.md) — authoritative status:
   versions, design decisions, what was built and tested, what is still open.
+- [TEST_REPORT.md](../reports/TEST_REPORT.md) — test results.
 - [evidence/integration/](../reports/evidence/integration/) — logs and
   screenshots of the client↔server integration test;
-  [results.txt](../reports/evidence/integration/results.txt) lists the 23
+  [results.txt](../reports/evidence/integration/results.txt) lists its
   checks.
 - [logs/](../reports/logs/) — server smoke-test logs.
 
@@ -76,7 +80,7 @@ scripts/build/           build-server.sh, generate-bridge.sh, build-client-linux
 scripts/test/            run-server-tests.sh, integration-test.sh, branding-audit.py
 scripts/release/         export-sources.sh
 scripts/branding/        rebrand.py, rules.py, allowlist.py, generate-assets.py
-branding/                artwork masters (currently temporary placeholders)
+branding/                artwork masters (currently temporary placeholders: a "V" cut out of a "D" on a teal tile)
 toolchains/              Flutter SDKs, vcpkg, private CMake, cargo target dir (not tracked)
 artifacts/               release binaries and packages
 ```
@@ -86,12 +90,16 @@ artifacts/               release binaries and packages
 - **Run a server**: [BUILD_SERVER.md](BUILD_SERVER.md) →
   [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md) →
   [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md). Note the server's public
-  key (`id_ed25519.pub`); every client needs it.
-- **Connect clients to it**: [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md).
+  key (`id_ed25519.pub`); every client needs it. For the company server
+  (`2.144.25.25`) the key is already compiled into the clients, so its
+  private key must be kept and backed up.
+- **Connect clients to it**: stock clients use the company server without
+  configuration; for any other server see
+  [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md).
 - **Build the client**: [BUILD_LINUX.md](BUILD_LINUX.md) (or
-  [BUILD_WINDOWS.md](BUILD_WINDOWS.md)). To ship clients that work out of the
-  box, set `VEESTADESK_ID_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY` at build
-  time.
+  [BUILD_WINDOWS.md](BUILD_WINDOWS.md)). To ship clients for a different
+  server, set `VEESTADESK_ID_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY` at
+  build time.
 - **Something does not work**: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 The short version of a full rebuild on a fresh Ubuntu 24.04 x86-64 machine,
@@ -107,18 +115,17 @@ scripts/test/run-server-tests.sh && sudo scripts/test/integration-test.sh
 
 ## What has been verified
 
-Only Linux x86-64 was built and tested (on Ubuntu 24.04). From
-[PROJECT_STATUS.md](../reports/PROJECT_STATUS.md):
+Linux x86-64 is built and tested in this workspace (on Ubuntu 24.04); the
+Windows x64 client is built on GitHub Actions. Results, including those for
+the changes of 2026-12-18 (built-in server, Change ID, About page, account
+pages, new placeholder icon): see [TEST_REPORT.md](../reports/TEST_REPORT.md),
+[BUILD_REPORT.md](../reports/BUILD_REPORT.md) and
+[PROJECT_STATUS.md](../reports/PROJECT_STATUS.md). The server systemd units
+pass `systemd-analyze verify` but were **not run under systemd** (the build
+container has no systemd).
 
-| Item | Result |
-| --- | --- |
-| Server build (`veestadesk-hbbs`, `veestadesk-hbbr`, `veestadesk-utils` 1.1.16) | built (glibc and static musl) |
-| Client build (`veestadesk-1.5.5.deb`, 28,088,674 bytes) | built |
-| Server smoke test (`scripts/test/run-server-tests.sh`) | 27/27 pass |
-| Client↔server integration test (`scripts/test/integration-test.sh`) | 23/23 pass |
-| Branding audit of sources (`scripts/test/branding-audit.py`) | 0 unexplained references |
-| Server systemd units | pass `systemd-analyze verify`; **not run under systemd** (the build container has no systemd) |
-
-Not built or tested here: Windows, macOS, Android and iOS clients; the
+Not built or tested here: macOS, Android and iOS clients; the Windows
+client on a real Windows machine; the 32-bit Windows (Sciter) build
+(workflow added; result pending — see `reports/BUILD_REPORT.md`); the
 client RPM; the server `.deb` packages in `veestadesk-server/debian/`;
 anything that needs a running systemd; container images.

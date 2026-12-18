@@ -9,7 +9,7 @@
 #     opens remote sessions to the host by ID and password,
 # and checks registration, a direct encrypted session, remote input, a relayed
 # session, rejection of a wrong password, rejection of a wrong server key and
-# the behaviour without any configured server.
+# changing the ID and the compiled-in default server.
 #
 # The relay server treats loopback connections as its admin console, so the
 # test uses this machine's non-loopback address.
@@ -163,16 +163,32 @@ clog_has "Key mismatch" && ok "client reports 'Key mismatch'" || bad "no key-mis
 grep -q "Authentication failed.*invalid key" "$WORK/server/hbbs.log" && ok "ID server refused the request (invalid key)" || bad "ID server did not log the refusal"
 clog > "$EVID/controller-wrong-key.log"; stop_controller
 
-echo "== 7. no server configured"
-controller_config ""
-controller_run controller-noserver
+echo "== 7. change ID"
+NEWID="vdtest-$(date +%S)host"
+OUT="$("${HOST_ENV[@]}" veestadesk --set-id "$NEWID" 2>&1 | tail -1)"
+[ "$OUT" = "Done!" ] && ok "host changed its ID through the server ($ID -> $NEWID)" || bad "change ID answered: $OUT"
+grep -q "id changed: $ID -> $NEWID" "$WORK/server/hbbs.log" && ok "ID server renamed the peer" || bad "ID server did not log the rename"
+[ "$("${HOST_ENV[@]}" veestadesk --get-id | tr -d '[:space:]')" = "$NEWID" ] && ok "host reports the new ID" || bad "host still reports the old ID"
+wait_for 40 grep -q "update_pk $NEWID " "$WORK/server/hbbs.log"; sleep 3
+controller_config "$KEY"
+controller_run controller-newid --connect "$NEWID" --password "$PW"
+sleep 22
+DISPLAY=:92 import -window root "$EVID/session-new-id.png"
+if session_shows_host "$EVID/session-new-id.png"; then ok "session by the new ID shows the host screen"; else bad "no session by the new ID"; fi
+stop_controller
+controller_run controller-oldid --connect "$ID" --password "$PW"
 sleep 15
-DISPLAY=:92 import -window root "$EVID/no-server-configured.png"
-clog_has "No ID server is configured" && ok "client stays idle and says no ID server is configured" || bad "missing 'No ID server is configured' record"
-if clog_has "rustdesk\.com|rs-ny"; then bad "client mentions an upstream server"; else ok "no upstream server is contacted or mentioned"; fi
-HITS="$(grep -c "update_pk\|Authentication failed" "$WORK/server/hbbs.log" || true)"; sleep 3
-[ "$(grep -c "update_pk\|Authentication failed" "$WORK/server/hbbs.log" || true)" = "$HITS" ] && ok "unconfigured client sent nothing to the ID server" || bad "unconfigured client reached the ID server"
-clog > "$EVID/controller-no-server.log"; stop_controller
+DISPLAY=:92 import -window root "$EVID/session-old-id.png"
+if session_shows_host "$EVID/session-old-id.png"; then bad "the old ID still reaches the host"; else ok "the old ID no longer reaches the host"; fi
+stop_controller
+# a second device (different machine UUID) must not be able to take or rename this ID
+OUT="$(setpriv --reuid="$CUSER" --regid="$CUSER" --init-groups env HOME="$CHOME" veestadesk --set-id "$NEWID" 2>&1 | tail -1)"
+[ "$OUT" != "Done!" ] && ok "another user cannot claim the ID from the command line ($OUT)" || bad "another user changed the ID"
+
+echo "== 8. built-in default server"
+LIB="$(dpkg -L veestadesk 2>/dev/null | grep -m1 'libveestadesk\.so$')"
+if [ -f "$LIB" ] && grep -aq "2\.144\.25\.25:21116" "$LIB" && grep -aq "b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=" "$LIB"; then ok "default ID server and its public key are compiled in"; else bad "default server/key not found in $LIB"; fi
+if grep -aq "rs-ny\.rustdesk\.com\|rs-sg\.rustdesk\.com" "$LIB"; then bad "an upstream server is compiled in"; else ok "no upstream server is compiled in"; fi
 
 cp "$WORK/server/hbbs.log" "$EVID/server-hbbs.log"; cp "$WORK/server/hbbr.log" "$EVID/server-hbbr.log"
 cat "$WORK"/host/.local/share/logs/VeestaDesk/server/*.log > "$EVID/host-server.log" 2>/dev/null

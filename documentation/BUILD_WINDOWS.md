@@ -8,6 +8,9 @@
 > installed or used it on Windows yet, and the files are unsigned. The copy of
 > the workflow inside the client repository
 > (`.github/workflows/veestadesk-windows.yml`) has not been executed.
+>
+> **32-bit (x86) client: workflow added; result pending — see
+> `reports/BUILD_REPORT.md`.** See [section 2.1](#21-32-bit-windows-sciter-ui).
 
 ## 1. Why a Windows machine is required
 
@@ -27,7 +30,8 @@ environment of this project.
 | `.github/workflows/veestadesk-windows.yml` | client (`veestadesk`) | manual (`workflow_dispatch`) and tags `v*` |
 | `.github/workflows/build-windows.yml` | workspace (`VeestaDesk`) | manual only |
 
-Both perform the same build. The workspace variant first runs
+Both perform the same x64 build; the workspace workflow also has the 32-bit
+job `build-windows-x86` ([2.1](#21-32-bit-windows-sciter-ui)). The workspace variant first runs
 `scripts/setup/fetch-sources.sh`, which clones upstream RustDesk 1.5.5 and
 applies the Veesta Desk commits from `sources/veestadesk-client.bundle` (and the
 `hbb_common` fork from `sources/hbb_common.bundle`), then builds inside
@@ -41,9 +45,15 @@ Optional inputs (compiled into the client, see `libs/hbb_common/src/branding.rs`
 | `relay_server` | `VEESTADESK_RELAY_SERVER` |
 | `server_public_key` | `VEESTADESK_SERVER_PUBLIC_KEY` |
 
-Left empty, the client contains no server and has to be configured by the user.
+The source defaults are the company server (`2.144.25.25:21116`, relay
+`2.144.25.25:21117`, its public key; see
+[CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
+The workflows set the build variables only for inputs that are not empty
+(an empty variable would *remove* the compiled-in default), so a run with
+the inputs left empty, including one started by a push, keeps the built-in
+server.
 
-Jobs (both workflows):
+x64 jobs (both workflows):
 
 1. **generate-bridge** (`ubuntu-22.04`): `flutter_rust_bridge_codegen` 1.80.1,
    `cargo-expand` 1.0.95, Flutter 3.22.3, Rust 1.75 – the default variant of
@@ -71,8 +81,49 @@ private, add a secret `SUBMODULES_TOKEN` with read access to it.
 | `veestadesk-windows-x64.msi` | `veestadesk-1.5.5-x86_64.msi` – MSI package |
 | `veestadesk-windows-x64-portable.zip` | the unpacked build directory (`veestadesk.exe`, `libveestadesk.dll`, Flutter files, drivers) |
 
-Upstream's arm64 build (`windows-11-arm`, Flutter 3.44.9), the 32-bit Sciter
-build and the MSI/packer *templates* for custom clients are not built.
+Upstream's arm64 build (`windows-11-arm`, Flutter 3.44.9) and the MSI/packer
+*templates* for custom clients are not built.
+
+### 2.1 32-bit Windows (Sciter UI)
+
+**Status: workflow added; result pending — see `reports/BUILD_REPORT.md`.**
+
+Flutter has no 32-bit Windows target. As upstream does (job
+`build-for-windows-sciter` in `flutter-build.yml`), the x86 client therefore
+uses the **legacy Sciter UI** (`src/ui/*.tis`): it looks different from the
+Flutter UI and has fewer features. It is built by a second job,
+`build-windows-x86`, in the workspace workflow
+`.github/workflows/build-windows.yml` (independent of the x64 jobs; not in the
+client repository's workflow):
+
+- Rust `nightly-2023-10-13`, host toolchain `i686-pc-windows-msvc`
+  (`sciter-rs` needs nightly for `abi_thiscall`), 32-bit LLVM 15.0.6, vcpkg
+  triplet `x86-windows-static`;
+- `res/inline-sciter.py`, then `sciter-rs` switched to branch `dyn_x86` at a
+  pinned commit, then `cargo build --locked --features inline,vram,hwcodec
+  --release --bins`;
+- the third-party, proprietary **`sciter.dll`** (x32) is **downloaded at
+  build time** from `c-smile/sciter-sdk` at a pinned commit and checked
+  against a pinned SHA-256; it is shipped next to `veestadesk.exe` (see
+  [LICENSE_COMPLIANCE.md](LICENSE_COMPLIANCE.md) before distributing);
+- the `usbmmidd_v2` virtual display driver (x64 files kept, as upstream: a
+  32-bit process cannot install the driver on 64-bit Windows);
+- checks that `veestadesk.exe`, `sciter.dll` and the self-extractor are
+  32-bit PE files and that `--version` reports 1.5.5;
+- no MSI, no signing.
+
+| Artifact | Content |
+| --- | --- |
+| `veestadesk-windows-x86` | `veestadesk-windows-x86.exe` — self-extracting executable (Sciter UI) |
+| `veestadesk-windows-x86-portable.zip` | the unpacked build directory, including `sciter.dll` |
+
+Differences visible to users of the x86 build: it has the older Sciter look
+and fewer features than the Flutter UI. Its About box matches the Flutter one
+(version, fingerprint, Privacy, Website, optional "Source code" link) plus
+the credit line the Sciter engine asks for; links come from the same
+build-time URLs, and the account entries are hidden without an API server
+(`src/ui.rs`, `src/ui/index.tis`). The self-updater looks for
+artifacts with arch `x86` and format `exe` for this build.
 
 ## 3. Prerequisites for a local build on Windows
 

@@ -8,9 +8,10 @@ without systemd.
 > pass `systemd-analyze verify`, but they could **not** be started under
 > systemd in the build container, which has no systemd. The scripts' systemd
 > paths (`systemctl enable/start/restart`, the rollback in `update.sh`) are
-> therefore untested. The binaries themselves were run directly and tested
-> (server smoke test 27/27, client↔server integration test 23/23), with the
-> same `umask 077` and `-k _` the units use. Test on a staging host first.
+> therefore untested. The binaries themselves were run directly in the
+> server smoke test and the client↔server integration test, with the same
+> `umask 077` and `-k _` the units use (results: see
+> `reports/TEST_REPORT.md`). Test on a staging host first.
 
 ## Requirements
 
@@ -44,6 +45,70 @@ Example with `ufw`:
 sudo ufw allow 21115:21119/tcp
 sudo ufw allow 21116/udp
 ```
+
+### Clients behind a restrictive firewall
+
+What a client needs (from the code, not from a field test):
+
+- **Direction.** Every connection to the server is opened by the client
+  (outbound). Nothing has to be opened inbound on the client's side.
+- **Ports.** TCP 21115 (NAT-type test), TCP and **UDP** 21116 (ID server),
+  TCP 21117 (relay); TCP 21118/21119 only for WebSocket. Direct
+  peer-to-peer sessions additionally rely on hole punching, which strict
+  firewalls usually block; the session then goes through the relay.
+- **Registration uses UDP.** A device that is to be *reached* registers with
+  the ID server over UDP 21116; this open-source server accepts registration
+  only over UDP (`handle_tcp` in `src/rendezvous_server.rs` has no
+  `RegisterPeer` branch, and the client's own tooltip for the TCP-only
+  options says "Veesta Desk server OSS doesn't include this feature").
+  Connecting *to* other devices works over TCP 21116 and 21117.
+- **No automatic port change.** The client uses exactly the port of the
+  configured address (default 21116, NAT test at that port − 1, relay
+  21117); it does not try other ports.
+
+Options:
+
+1. **Run the server on ports the firewall allows.** `veestadesk-hbbs -p N`
+   (`HBBS_PORT`) also uses N−1 (TCP) and N+2 (TCP, WebSocket);
+   `veestadesk-hbbr -p M` (`HBBR_PORT`) also uses M+2. Clients then enter
+   `host:N` as ID server and `host:M` as relay server (or the ID server
+   announces `-r host:M`). The stock client has `2.144.25.25:21116` compiled
+   in, so moving the company server's ports means configuring clients or
+   shipping a new build. Ports below 1024 need extra privileges; the systemd
+   units run as the unprivileged user `veestadesk`.
+2. **Force the relay** so no peer-to-peer traffic is attempted: per peer
+   "Always connect via relay" in the peer card menu (option
+   `force-always-relay`), an ID with `/r` appended, `veestadesk --connect ID
+   --relay`, or `ALWAYS_USE_RELAY=Y` on the server for everyone. The client
+   still needs the server ports above.
+3. **TCP only / WebSocket / proxy** — present in the client, but see the
+   warning below before using them with this server:
+   - *Disable UDP* (option `disable-udp`): registration and signalling over
+     TCP 21116. The desktop switch is shown only when the user has entered
+     an ID server in Settings → Network (it is hidden while the built-in
+     server is used); `sudo veestadesk --option disable-udp Y` sets it on an
+     installed Linux client.
+   - *Use WebSocket* (Settings → Network, option `allow-websocket`): all
+     traffic goes over WebSocket and every session is relayed. For an IP
+     address the client uses `ws://<ip>:21118` (ID) and `ws://<ip>:21119`
+     (relay), i.e. ID/relay port + 2. For a DNS name it uses
+     `ws://<host>/ws/id` and `ws://<host>/ws/relay` on port 80, behind a
+     reverse proxy you run that forwards `/ws/id` to 21118 and `/ws/relay` to
+     21119; it uses `wss://` (port 443) only when the client's **API server**
+     setting starts with `https` (`check_ws()` in
+     `libs/hbb_common/src/websocket.rs`). The option `websocket-port`
+     changes that port for the client's own servers.
+   - *Proxy* (Settings → Network → "Socks5/Http(s) Proxy", stored as
+     `socks` in `VeestaDesk2.toml`; `Config::set_socks` in
+     `libs/hbb_common/src/config.rs`): `socks5://`, `http://` or `https://`
+     proxies (`libs/hbb_common/src/proxy.rs`); with a proxy the client
+     registers over TCP and relays every session (`Config::is_proxy()` in
+     `src/rendezvous_mediator.rs` and `src/client.rs`).
+
+> **Warning.** All three switch the client's registration to TCP, which this
+> server does not support (see
+> [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md#change-id)), so a device
+> using them cannot be reached by ID. Use options 1 and 2.
 
 ## Install
 
@@ -153,6 +218,13 @@ sudo grep 'Key:' /var/log/veestadesk-server/hbbs.log
 and the key in each client ([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md)).
 Never hand out `id_ed25519` (the private key).
 
+The company server `2.144.25.25` is compiled into every stock client
+together with its public key `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=`
+([CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
+On that machine the key pair in `/var/lib/veestadesk-server` **must** be the
+one matching this key, and it must be backed up: a reinstall that generates
+a new pair makes every shipped client refuse the server.
+
 ### Checking from outside
 
 From another machine (or the server, using its public address):
@@ -197,7 +269,8 @@ consistent copy while running, or copied as-is if `sqlite3` is not
 installed; WAL/SHM files are skipped) and `VERSION`. **The archive contains
 the private key**; store it accordingly. Back up at least once after the
 first start: if the key pair is lost, every client has to be given a new
-key.
+key — for the company server, whose key is compiled into the clients, that
+means shipping new clients.
 
 Restore (manual): stop the services, extract `etc/` into
 `/etc/veestadesk-server/` and `data/` into `/var/lib/veestadesk-server/`, set

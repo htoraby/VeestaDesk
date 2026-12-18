@@ -30,8 +30,13 @@ hand-written changes are small and listed below.
   | --- | --- |
   | `veestadesk` / `veestadesk` (9 on 1.5.5) | `d6bf84cc9` configure fork (NOTICE, submodule URL) · `d4c87362d` branding architecture · `ec9fd3f4e` Rust core rename · `c360b4f83` user interface · `330523764` platform integrations · `bdc258a59` no upstream services, fail-closed updates · `12eb05437` build, packaging, artwork · `045205352` Flutter tests · `3caba3ad9` README |
   | `veestadesk-server` / `veestadesk` (5 on 1.1.16) | `7db28c0` configure fork · `97f6192` use the hbb_common fork · `178a03e` rename server binaries · `0e8cabf` packaging and Linux deployment scripts · `d2339bf` README |
-  | `hbb_common` / `veestadesk-client` (3 on `4aa4ed2`) | `c332056` branding module, no upstream service defaults · `4f18781` veesta.com web pages · `e1e9151` branding self-test fix |
-  | `hbb_common` / `veestadesk-server` (4 on `83419b6`) | `3ecd744` branding module · `95784e2` veesta.com web pages · `6b6557d` two product strings that only exist in this older library revision · `2b45e8f` branding self-test fix |
+  | `hbb_common` / `veestadesk-client` (5 on `4aa4ed2`) | `c332056` branding module, no upstream service defaults · `4f18781` veesta.com web pages · `e1e9151` branding self-test fix · `58f6f64` update settings documented · `7636ef1` company server compiled in as default, `www.veesta.com`, `ID_SERVER_2/_3`, `<id>@vd` alias |
+  | `hbb_common` / `veestadesk-server` (6 on `83419b6`) | `3ecd744` branding module · `95784e2` veesta.com web pages · `6b6557d` two product strings that only exist in this older library revision · `2b45e8f` branding self-test fix · `11d4543` update settings documented · `101750d` company server default, `www.veesta.com` |
+
+  The client and server changes of 2026-12-18 (built-in server alias,
+  account pages, About page, placeholder icon, server Change ID) were still
+  uncommitted in `veestadesk/` and `veestadesk-server/` when this table was
+  updated; add their commits here once made.
 
 Throughout, `$WS` is the workspace root and `$OLD`/`$NEW` are tags:
 
@@ -95,9 +100,12 @@ places where `APP_NAME`, `ORG`, `RENDEZVOUS_SERVERS`, `RS_PUB_KEY`,
 `get_rendezvous_server()`, `version_check_request()` and the help links are
 wired to `branding.rs`). Rules when resolving:
 
-- keep upstream's code; re-apply only the Veesta wiring to `crate::branding`;
+- keep upstream's code; re-apply only the Veesta wiring to `crate::branding`
+  (`RENDEZVOUS_SERVERS` = `branding::DEFAULT_ID_SERVERS`, `RS_PUB_KEY` =
+  `branding::SERVER_PUBLIC_KEY`);
 - if upstream adds a new public host, key or `rustdesk.com` URL, route it
-  through `branding.rs` (no upstream service may become a default again);
+  through `branding.rs` (no upstream service may become a default again; the
+  only compiled-in service is the company server in `branding::DEFAULT_*`);
 - if upstream adds product strings to the library, use
   `branding::APP_DISPLAY_NAME`;
 - do not touch the protocol (`protos/`), key handling or cryptography.
@@ -114,8 +122,8 @@ git -C "$WS/hbb_common" grep -n -i -E 'rust[ _-]?desk\.com|rs-ny|RS_PUB_KEY = "[
 ```
 
 > The tests `no_upstream_service_is_a_default` and
-> `service_endpoints_have_no_default` guard the "no upstream service"
-> rule. The upstream domain is spelled in pieces in the test
+> `default_server_comes_with_its_key` guard the "no upstream service" rule
+> and keep the company server and its key together. The upstream domain is spelled in pieces in the test
 > (`["rust", "desk", ".com"].concat()`) so that brand-mapping tools never
 > rewrite it — keep it that way when resolving conflicts.
 
@@ -166,17 +174,16 @@ behaviour:
 | Client file | Veesta change |
 | --- | --- |
 | `.gitmodules` | `url = ../hbb_common` |
-| `src/common.rs` | API server has no upstream fallback, `is_public`, version check only with an update service, `update_release_repo()` |
-| `src/flutter_ffi.rs`, `src/flutter.rs` | FFI `main_get_app_display_name_sync`, `main_get_product_url`, `main_is_update_check_available`, `main_is_id_server_configured`; display-name use |
-| `src/client.rs`, `src/client/io_loop.rs` | clear error when no ID server is configured |
+| `src/common.rs` | API server has no upstream fallback, `is_public`, version check only with an update service, `update_release_repo()`, `is_api_server_configured()` |
+| `src/flutter_ffi.rs`, `src/flutter.rs` | FFI `main_get_app_display_name_sync`, `main_get_product_url`, `main_is_update_check_available`, `main_is_id_server_configured`; `is_disable_account` also true without an API server; display-name use |
+| `src/client.rs`, `src/client/io_loop.rs` | clear error when no ID server is configured; `is_builtin_server_alias()`: `id@vd` (and upstream's `id@public`) means the build's own ID server |
 | `src/rendezvous_mediator.rs` | idle (no registration) without a configured server; built-in relay only with the built-in ID server |
-| `src/custom_server.rs` | `id@public` means the build's own ID server |
-| `src/lang.rs`, `src/lang/en.rs`, `src/lang/fa.rs`, `src/lang/template.rs` | five new keys: `derivative-notice`, `Source code`, `Open-source licenses`, `id-server-not-configured-error`, `server-not-configured-tip` |
+| `src/lang.rs`, `src/lang/*.rs`, `src/lang/template.rs` | five new keys: `derivative-notice`, `Source code`, `Open-source licenses`, `id-server-not-configured-error`, `server-not-configured-tip`; `id_input_tip` / `web_id_input_tip` say `<id>@vd` instead of `<id>@public` in the language files that translate them |
 | `src/ui_interface.rs` | display name |
 | `src/update_metadata.rs`, `src/updater.rs`, `src/updater/artifact.rs`, `src/update_hash.rs`, `src/manual_update.rs`, `src/update_metadata/*`, `res/update/*.py` | fail-closed updater: trusted keys and release repo from build-time settings, own signature context |
 | `flutter/lib/common.dart` | `appDisplayName`, `productUrl()`, no-server status, update prompts only with an update service |
-| `flutter/lib/desktop/pages/desktop_setting_page.dart`, `flutter/lib/mobile/pages/settings_page.dart` | About pages: derivative notice, upstream copyright, Source code / licence links |
-| `flutter/lib/web/bridge.dart` | web stubs for the new FFI functions |
+| `flutter/lib/desktop/pages/desktop_setting_page.dart`, `flutter/lib/mobile/pages/settings_page.dart` | About pages: "Source code" link only when `VEESTADESK_SOURCE_URL` is set; upstream's licence link and the attribution box are **removed** (owner's request, 2026-12-18) — when upstream changes these pages, do not bring them back |
+| `flutter/lib/web/bridge.dart` | web stubs for the new FFI functions; product URLs (`https://www.veesta.com/...`) duplicated from `branding.rs` |
 | `src/ui/index.tis` | legacy UI About text |
 | `res/msi/preprocess.py`, `res/msi/Package/License.rtf` | manufacturer default, AGPL licence page |
 | `README.md`, `NOTICE.md` | rewritten by hand |
@@ -186,6 +193,7 @@ behaviour:
 | `.gitmodules` | `url = ../hbb_common` |
 | `Cargo.toml` | package `veestadesk-server`, bins `veestadesk-hbbs/-hbbr/-utils`, `autobins = false`, licence/description |
 | `src/common.rs` | `SERVER_AUTHOR` credit; version check only when `VEESTADESK_UPDATE_URL` is set |
+| `src/rendezvous_server.rs`, `src/peer.rs`, `src/database.rs` | Change ID: `handle_change_id` (TCP `RegisterPk`), `PeerMap::change_id`, `Database::change_id` |
 | `src/main.rs`, `src/hbbr.rs`, `src/utils.rs` | names in help/version/log, `veestadesk-utils version` |
 | `systemd/*`, `debian/*`, `rcd/*`, `deploy/linux/*` | new units and packaging (keep), add upstream packaging fixes by hand |
 | `debian/changelog` | add a new Veesta entry on top of upstream's |

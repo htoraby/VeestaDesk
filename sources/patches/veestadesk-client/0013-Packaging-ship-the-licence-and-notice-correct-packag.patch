@@ -1,7 +1,7 @@
 From 834ee22e1be5334050b8f8703bcead7c45ad7157 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 23:07:13 +0000
-Subject: [PATCH 13/17] Packaging: ship the licence and notice, correct package
+Subject: [PATCH 13/19] Packaging: ship the licence and notice, correct package
  metadata
 
 - The .deb and .rpm install the AGPL-3.0 licence text and NOTICE.md under

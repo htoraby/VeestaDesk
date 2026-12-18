@@ -24,6 +24,18 @@
 #   veestadesk-windows-x64.exe           portable self-extracting installer
 #   veestadesk-windows-x64.msi           MSI package
 #   veestadesk-windows-x64-portable.zip  the unpacked build directory
+#
+# 32-bit Windows (job build-windows-x86, independent of the x64 jobs):
+# Flutter has no 32-bit Windows target, so - like upstream's
+# build-for-windows-sciter job in flutter-build.yml - the x86 client uses the
+# legacy Sciter UI: nightly-2023-10-13 i686-pc-windows-msvc host toolchain,
+# 32-bit LLVM 15.0.6, vcpkg x86-windows-static, sciter-rs branch dyn_x86, and
+# the proprietary Sciter engine (sciter.dll, x32) downloaded from the
+# c-smile/sciter-sdk repository at a pinned commit and SHA-256. NOT YET RUN.
+# documentation/LICENSE_COMPLIANCE.md currently says the Sciter engine must not
+# be shipped; settle that before distributing the x86 build.
+#   veestadesk-windows-x86               veestadesk-windows-x86.exe (self-extracting, Sciter UI)
+#   veestadesk-windows-x86-portable.zip  the unpacked build directory (includes sciter.dll)
 
 name: Veesta Desk Windows build (workspace)
 
@@ -64,6 +76,13 @@ env:
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   VCPKG_TRIPLET: "x64-windows-static"
   VERSION: "1.5.5"
+  # 32-bit Sciter build (job build-windows-x86); values from upstream flutter-build.yml.
+  X86_TARGET: "i686-pc-windows-msvc"
+  X86_RUST_TOOLCHAIN: "nightly-2023-10-13" # sciter-rs abi_thiscall needs nightly
+  X86_VCPKG_TRIPLET: "x86-windows-static"
+  SCITER_RS_X86_REV: "674e07d3066ca9a92ced3816203ab6b652629d1e" # rustdesk-org/rust-sciter, branch dyn_x86
+  SCITER_DLL_X86_URL: "https://github.com/c-smile/sciter-sdk/raw/f33df075d9eb2f8d252cb88f1b2c8096e56197ed/bin.win/x32/sciter.dll"
+  SCITER_DLL_X86_SHA256: "285f3e6a051a7c61845cd7e4d2120781b6bdf411239f70a85c65b38a52d38f28"
 
 jobs:
   generate-bridge:
@@ -291,10 +310,15 @@ jobs:
 
       - name: Build veestadesk
         env:
-          VEESTADESK_ID_SERVER: ${{ inputs.id_server }}
-          VEESTADESK_RELAY_SERVER: ${{ inputs.relay_server }}
-          VEESTADESK_SERVER_PUBLIC_KEY: ${{ inputs.server_public_key }}
+          IN_ID_SERVER: ${{ inputs.id_server }}
+          IN_RELAY_SERVER: ${{ inputs.relay_server }}
+          IN_SERVER_PUBLIC_KEY: ${{ inputs.server_public_key }}
         run: |
+          # Only override the compiled-in defaults when an input was given: an
+          # empty variable would remove the built-in server.
+          if ($env:IN_ID_SERVER) { $env:VEESTADESK_ID_SERVER = $env:IN_ID_SERVER }
+          if ($env:IN_RELAY_SERVER) { $env:VEESTADESK_RELAY_SERVER = $env:IN_RELAY_SERVER }
+          if ($env:IN_SERVER_PUBLIC_KEY) { $env:VEESTADESK_SERVER_PUBLIC_KEY = $env:IN_SERVER_PUBLIC_KEY }
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
           mv ./flutter/build/windows/x64/runner/Release ./veestadesk
 
@@ -408,4 +432,186 @@ jobs:
         with:
           name: veestadesk-windows-x64.msi
           path: ./veestadesk/SignOutput/veestadesk-${{ env.VERSION }}-x86_64.msi
+          if-no-files-found: error
+
+  # 32-bit Windows client with the legacy Sciter UI (Flutter has no x86 Windows
+  # target). Follows upstream's build-for-windows-sciter job; signing, the
+  # packer-template and release-publishing steps are left out. No `needs`: it
+  # does not use the bridge files or the x64 TopMostWindow DLL, and a failure
+  # here does not cancel the x64 jobs (or the other way round).
+  build-windows-x86:
+    name: Build Windows x86 (Sciter)
+    runs-on: windows-2022
+    env:
+      VCPKG_BINARY_SOURCES: "clear"
+    defaults:
+      run:
+        working-directory: veestadesk
+    steps:
+      - name: Disable CRLF conversion for the workspace checkout
+        working-directory: .
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: Checkout workspace
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Restore the client sources
+        working-directory: .
+        shell: bash
+        run: |
+          git config --global core.autocrlf true
+          bash scripts/setup/fetch-sources.sh
+
+      # 32-bit LLVM, so the i686 build scripts (bindgen) can load libclang.
+      - name: Install LLVM and Clang (32-bit)
+        uses: rustdesk-org/install-llvm-action-32bit@6aa7d9ad3df84dff01cd4596dd0fc880a7f47fce # no release tag; same pin as upstream
+        with:
+          version: ${{ env.LLVM_VERSION }}
+
+      - name: Install Rust toolchain (i686 host, nightly)
+        shell: bash
+        run: |
+          # Upstream: newer rustup refuses an i686 toolchain on an x64 host
+          # without --force-non-host; older rustup does not know the flag.
+          force=""
+          install_help="$(rustup toolchain install --help)"
+          case "$install_help" in *--force-non-host*) force="--force-non-host" ;; esac
+          rustup --version
+          rustup toolchain install ${{ env.X86_RUST_TOOLCHAIN }}-${{ env.X86_TARGET }} \
+            --target ${{ env.X86_TARGET }} --component rustfmt \
+            --profile minimal --no-self-update $force
+          rustup default ${{ env.X86_RUST_TOOLCHAIN }}-${{ env.X86_TARGET }} $force
+          rustc -vV
+          rustc -vV | grep -q "^host: ${{ env.X86_TARGET }}$"
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: true
+
+      - name: Restore vcpkg installed tree
+        id: vcpkg-cache
+        uses: actions/cache/restore@6f8efc29b200d32929f49075959781ed54ec270c # v3
+        with:
+          path: C:\vcpkg\installed
+          key: vcpkg-installed-${{ env.X86_VCPKG_TRIPLET }}-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('veestadesk/vcpkg.json', 'veestadesk/res/vcpkg/**') }}
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_DEFAULT_HOST_TRIPLET: ${{ env.X86_VCPKG_TRIPLET }}
+        shell: bash
+        run: |
+          if ! $VCPKG_ROOT/vcpkg \
+            install \
+            --triplet ${{ env.X86_VCPKG_TRIPLET }} \
+            --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
+              echo "$_1:"; echo "======"; cat "$_1"; echo "======"; echo ""
+            done
+            exit 1
+          fi
+          head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ env.X86_VCPKG_TRIPLET }}-rel-out.log" || true
+
+      - name: Save vcpkg installed tree
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@6f8efc29b200d32929f49075959781ed54ec270c # v3
+        with:
+          path: C:\vcpkg\installed
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+
+      - name: Build veestadesk (Sciter, x86)
+        shell: bash
+        env:
+          IN_ID_SERVER: ${{ inputs.id_server }}
+          IN_RELAY_SERVER: ${{ inputs.relay_server }}
+          IN_SERVER_PUBLIC_KEY: ${{ inputs.server_public_key }}
+        run: |
+          # Only override the compiled-in defaults when an input was given: an
+          # empty variable would remove the built-in server.
+          if [ -n "$IN_ID_SERVER" ]; then export VEESTADESK_ID_SERVER="$IN_ID_SERVER"; fi
+          if [ -n "$IN_RELAY_SERVER" ]; then export VEESTADESK_RELAY_SERVER="$IN_RELAY_SERVER"; fi
+          if [ -n "$IN_SERVER_PUBLIC_KEY" ]; then export VEESTADESK_SERVER_PUBLIC_KEY="$IN_SERVER_PUBLIC_KEY"; fi
+          python3 res/inline-sciter.py
+          # sciter-rs: the 32-bit ABI fix lives on branch dyn_x86 (upstream does the same).
+          sed -i 's/branch = "dyn"/branch = "dyn_x86"/g' ./Cargo.toml
+          grep -q 'branch = "dyn_x86"' ./Cargo.toml
+          cargo update -p sciter-rs --precise ${{ env.SCITER_RS_X86_REV }}
+          cargo build --locked --features inline,vram,hwcodec --release --bins
+          mkdir -p ./Release
+          mv ./target/release/veestadesk.exe ./Release/veestadesk.exe
+          curl -fLJ -o ./Release/sciter.dll "${{ env.SCITER_DLL_X86_URL }}"
+          echo "${{ env.SCITER_DLL_X86_SHA256 }}  ./Release/sciter.dll" | sha256sum -c -
+
+      # Upstream keeps the x64 files and deviceinstaller64.exe in the x86 package:
+      # a 32-bit process cannot install the driver on 64-bit Windows.
+      - name: Add the virtual display driver
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
+          if ((Get-FileHash usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: SHA-256 mismatch' }
+          Expand-Archive usbmmidd_v2.zip -DestinationPath .
+          Remove-Item -Path "usbmmidd_v2\deviceinstaller.exe", "usbmmidd_v2\usbmmidd.bat"
+          Move-Item -Force .\usbmmidd_v2 .\Release\
+
+      - name: Check the built executable
+        shell: powershell
+        run: |
+          function Get-PeMachine($path) {
+            $b = [System.IO.File]::ReadAllBytes((Resolve-Path $path))
+            $pe = [BitConverter]::ToInt32($b, 0x3C)
+            return [BitConverter]::ToUInt16($b, $pe + 4)
+          }
+          foreach ($f in '.\Release\veestadesk.exe', '.\Release\sciter.dll') {
+            if (-not (Test-Path $f)) { throw "$f missing" }
+            $m = Get-PeMachine $f
+            Write-Output ("{0}: PE machine 0x{1:X4}" -f $f, $m)
+            if ($m -ne 0x014C) { throw "$f is not a 32-bit (x86) binary" }
+          }
+          $reportedVersion = (& ".\Release\veestadesk.exe" --version | Out-String).Trim()
+          Write-Output "veestadesk.exe --version: $reportedVersion"
+          if ($reportedVersion -cne $env:VERSION) {
+            throw "Veesta Desk reports version '$reportedVersion', expected '$env:VERSION'"
+          }
+
+      # Upstream signs the binaries here. Removed: no signing infrastructure.
+
+      - name: Upload the unpacked build directory
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: veestadesk-windows-x86-portable.zip
+          path: ./veestadesk/Release
+          if-no-files-found: error
+
+      # The packer is built with the default (i686) toolchain, so it is a 32-bit
+      # executable as well and lands in target/release.
+      - name: Build self-extracted executable
+        shell: bash
+        run: |
+          sed -i '/dpiAware/d' res/manifest.xml
+          pushd ./libs/portable
+          pip3 install -r requirements.txt
+          python3 ./generate.py -f ../../Release/ -o . -e ../../Release/veestadesk.exe
+          popd
+          mkdir -p ./SignOutput
+          mv ./target/release/veestadesk-portable-packer.exe ./SignOutput/veestadesk-windows-x86.exe
+          sha256sum ./SignOutput/veestadesk-windows-x86.exe
+
+      - name: Check the self-extracting executable is 32-bit
+        shell: powershell
+        run: |
+          $b = [System.IO.File]::ReadAllBytes((Resolve-Path .\SignOutput\veestadesk-windows-x86.exe))
+          $m = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b, 0x3C) + 4)
+          Write-Output ("veestadesk-windows-x86.exe: PE machine 0x{0:X4}" -f $m)
+          if ($m -ne 0x014C) { throw "veestadesk-windows-x86.exe is not a 32-bit (x86) binary" }
+
+      - name: Upload self-extracting executable
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: veestadesk-windows-x86
+          path: ./veestadesk/SignOutput/veestadesk-windows-x86.exe
           if-no-files-found: error

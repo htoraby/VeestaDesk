@@ -245,10 +245,12 @@ machine). A cold build will be closer to the first.
 
 ## Build-time settings (`VEESTADESK_*`)
 
-The client compiles in **no** server address or key. A build meant for a
-deployment can supply defaults through environment variables that are read
+The client compiles in the **company server** as its default (ID server
+`2.144.25.25:21116`, relay `2.144.25.25:21117` and the server's public key;
+see [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
+Every default can be replaced through environment variables that are read
 **at compile time** (`option_env!`), so they must be set in the environment
-of the cargo step, for example:
+of the cargo step, for example for another server:
 
 ```bash
 export VEESTADESK_ID_SERVER=id.example.net
@@ -257,28 +259,32 @@ export VEESTADESK_SERVER_PUBLIC_KEY="$(cat id_ed25519.pub)"
 scripts/build/build-client-linux.sh
 ```
 
-The full list, with meanings and defaults:
+A variable set to the empty string removes the default (e.g.
+`VEESTADESK_ID_SERVER=` builds a client with no built-in server); an unset
+variable keeps it. The full list, with meanings and defaults:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VEESTADESK_ID_SERVER` | none | ID/rendezvous server (`host` or `host:port`) |
-| `VEESTADESK_RELAY_SERVER` | none | relay server; only used while the compiled-in ID server is used |
-| `VEESTADESK_API_SERVER` | none | API server URL |
-| `VEESTADESK_SERVER_PUBLIC_KEY` | none | public key of that ID server (contents of `id_ed25519.pub`) |
+| `VEESTADESK_ID_SERVER` | `2.144.25.25:21116` | ID/rendezvous server (`host` or `host:port`) |
+| `VEESTADESK_ID_SERVER_2`, `VEESTADESK_ID_SERVER_3` | none | additional ID servers with the same key pair; the client registers with all and prefers the fastest |
+| `VEESTADESK_RELAY_SERVER` | `2.144.25.25:21117` | relay server; only used while the compiled-in ID server is used |
+| `VEESTADESK_API_SERVER` | none | API server URL (also enables the account pages) |
+| `VEESTADESK_SERVER_PUBLIC_KEY` | `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=` | public key of that ID server (contents of `id_ed25519.pub`) |
 | `VEESTADESK_UPDATE_URL` | none | version-check endpoint |
 | `VEESTADESK_UPDATE_GITHUB_REPO` | none | `owner/name` of the release repository |
 | `VEESTADESK_UPDATE_PUBLIC_KEY` | none | base64 Ed25519 public key that signs update metadata |
 | `VEESTADESK_UPDATE_KEY_ID` | none | key id of that signing key |
-| `VEESTADESK_WEBSITE_URL` | `https://veesta.com` | product website |
-| `VEESTADESK_SUPPORT_URL` | `https://veesta.com/docs/en/technical-support` | support page |
-| `VEESTADESK_DOCS_URL` | `https://veesta.com/docs/en` | documentation base |
-| `VEESTADESK_PRIVACY_URL` | `https://veesta.com/privacy.html` | privacy statement |
-| `VEESTADESK_DOWNLOAD_URL` | `https://veesta.com/download` | download page |
-| `VEESTADESK_SOURCE_URL` | none | where the AGPL Corresponding Source is offered (shown in About) |
+| `VEESTADESK_WEBSITE_URL` | `https://www.veesta.com` | product website |
+| `VEESTADESK_SUPPORT_URL` | `https://www.veesta.com/docs/en/technical-support` | support page |
+| `VEESTADESK_DOCS_URL` | `https://www.veesta.com/docs/en` | documentation base |
+| `VEESTADESK_PRIVACY_URL` | `https://www.veesta.com/privacy.html` | privacy statement |
+| `VEESTADESK_DOWNLOAD_URL` | `https://www.veesta.com/download` | download page |
+| `VEESTADESK_SOURCE_URL` | none | where the AGPL Corresponding Source is offered (the About page's "Source code" link appears only when set) |
 
-Set `VEESTADESK_ID_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY` together. See
-[CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md) for what each one does at
-run time. The `.deb` built here used none of them (all defaults).
+Replace `VEESTADESK_ID_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY` together.
+See [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md) for what each one does
+at run time. `scripts/build/build-client-linux.sh` sets none of them, so its
+`.deb` has the defaults above.
 
 ## glibc compatibility
 
@@ -312,9 +318,12 @@ It installs the `.deb` if `veestadesk` is not installed yet (from `--deb`,
 `artifacts/client/linux/` or the client directory), starts an isolated server
 with a fresh key pair, runs a host client (root, Xvfb display `:91`) and a
 controller client (user `veestatest`, which it creates, display `:92`) and
-checks 23 things: registration, a direct and a relayed session with the
-host's screen visible, remote input, rejection of a wrong password and of a
-wrong server key, and idle behaviour with no server configured. It needs
-root, a non-loopback IPv4 address, and must not be run while a Veesta Desk
-service is already running. Evidence goes to
-`reports/evidence/integration/`; the last run passed 23/23.
+checks registration, a direct and a relayed session with the host's screen
+visible, remote input, rejection of a wrong password and of a wrong server
+key, changing the host's ID through the server (`--set-id`; the new ID
+connects, the old one no longer does, another user cannot claim it), and
+that the default server and its key are compiled into the installed library
+with no upstream server. It needs root, a non-loopback IPv4 address, and
+must not be run while a Veesta Desk service is already running. Evidence
+goes to `reports/evidence/integration/`; results: see
+`reports/TEST_REPORT.md`.

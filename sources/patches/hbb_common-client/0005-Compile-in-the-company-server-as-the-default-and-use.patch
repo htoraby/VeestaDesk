@@ -1,0 +1,194 @@
+From 7636ef1d8e3cdbe3d4168f2d426e2bb7fff27e1b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 16:28:17 +0000
+Subject: [PATCH 5/5] Compile in the company server as the default and use
+ www.veesta.com
+
+The ID server, relay server and public key supplied by the product owner are
+now the defaults; each can still be replaced (or emptied) at build time.
+Add optional second and third ID servers and the <id>@vd alias name.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/branding.rs | 110 +++++++++++++++++++++++++++++++++---------------
+ 1 file changed, 76 insertions(+), 34 deletions(-)
+
+diff --git a/src/branding.rs b/src/branding.rs
+index 6de5eea..b6dc67a 100644
+--- a/src/branding.rs
++++ b/src/branding.rs
+@@ -25,28 +25,30 @@
+ //!
+ //! # Endpoints
+ //!
+-//! Product web pages default to the company site, `veesta.com` (each page of
+-//! the upstream project's site maps to the same path there). No *service* address —
+-//! ID server, relay, API or update endpoint — is compiled in by default,
+-//! because a server is only usable together with its public key. A build for
+-//! a production deployment supplies its own values through environment
+-//! variables that are read **at compile time**:
++//! Product web pages default to the company site, `www.veesta.com` (each page
++//! of the upstream project's site maps to the same path there). The company's
++//! own ID/relay server and its public key are compiled in as the default
++//! (see [`DEFAULT_ID_SERVER`]); the API and update endpoints have no default.
++//! Every value can be replaced through an environment variable that is read
++//! **at compile time**; setting a variable to the empty string removes the
++//! default (for example to build a client with no built-in server):
+ //!
+ //! | Variable | Meaning |
+ //! | --- | --- |
+-//! | `VEESTADESK_ID_SERVER` | ID / rendezvous server (`host` or `host:port`) |
+-//! | `VEESTADESK_RELAY_SERVER` | relay server (`host` or `host:port`), optional |
++//! | `VEESTADESK_ID_SERVER` | ID / rendezvous server (`host` or `host:port`; default: the company server) |
++//! | `VEESTADESK_ID_SERVER_2`, `VEESTADESK_ID_SERVER_3` | optional additional ID servers that share the same key; the client registers with all of them and prefers the one with the lowest latency |
++//! | `VEESTADESK_RELAY_SERVER` | relay server (`host` or `host:port`; default: the company server) |
+ //! | `VEESTADESK_API_SERVER` | API server URL, optional |
+-//! | `VEESTADESK_SERVER_PUBLIC_KEY` | Ed25519 public key of the ID server (base64) |
++//! | `VEESTADESK_SERVER_PUBLIC_KEY` | Ed25519 public key of the ID server (base64; default: the company server's key) |
+ //! | `VEESTADESK_UPDATE_URL` | version-check endpoint; update checks are off when unset |
+ //! | `VEESTADESK_UPDATE_GITHUB_REPO` | `owner/name` of the GitHub repository whose signed releases the client's self-updater accepts (read in the client, `src/common.rs`); no default |
+ //! | `VEESTADESK_UPDATE_PUBLIC_KEY` | base64 Ed25519 public key that signs the update metadata (client, `src/update_metadata.rs`); no default, so self-update is off |
+ //! | `VEESTADESK_UPDATE_KEY_ID` | key id written into the update signature sidecar (client) |
+-//! | `VEESTADESK_WEBSITE_URL` | product website (default `https://veesta.com`) |
+-//! | `VEESTADESK_SUPPORT_URL` | support page (default `https://veesta.com/docs/en/technical-support`) |
+-//! | `VEESTADESK_DOCS_URL` | documentation base URL (default `https://veesta.com/docs/en`) |
+-//! | `VEESTADESK_PRIVACY_URL` | privacy statement (default `https://veesta.com/privacy.html`) |
+-//! | `VEESTADESK_DOWNLOAD_URL` | download page (default `https://veesta.com/download`) |
++//! | `VEESTADESK_WEBSITE_URL` | product website (default `https://www.veesta.com`) |
++//! | `VEESTADESK_SUPPORT_URL` | support page (default `https://www.veesta.com/docs/en/technical-support`) |
++//! | `VEESTADESK_DOCS_URL` | documentation base URL (default `https://www.veesta.com/docs/en`) |
++//! | `VEESTADESK_PRIVACY_URL` | privacy statement (default `https://www.veesta.com/privacy.html`) |
++//! | `VEESTADESK_DOWNLOAD_URL` | download page (default `https://www.veesta.com/download`) |
+ //! | `VEESTADESK_SOURCE_URL` | where the Corresponding Source is offered (AGPL) |
+ //!
+ //! When a service value is absent the feature that needs it is disabled or hidden.
+@@ -98,37 +100,64 @@ pub const UPSTREAM_COPYRIGHT: &str =
+     "Copyright (c) Purslane Tech Pte. Ltd. and the RustDesk contributors";
+ pub const LICENSE_NAME: &str = "GNU Affero General Public License v3.0 (AGPL-3.0)";
+ 
++// ---- the company's own server ----------------------------------------------
++// Supplied by the product owner (2026-12-18). These are the values a client
++// uses when the user has not entered a server in Settings -> Network. The key
++// is the server's *public* key: it lets the client verify that it is talking
++// to this server and is safe to publish.
++pub const DEFAULT_ID_SERVER: &str = "2.144.25.25:21116";
++pub const DEFAULT_RELAY_SERVER: &str = "2.144.25.25:21117";
++pub const DEFAULT_SERVER_PUBLIC_KEY: &str = "b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=";
++
++/// Short name for the built-in server in an address: `<id>@vd` connects to
++/// `<id>` through the compiled-in ID server even when the client is
++/// configured to use another one.
++pub const BUILTIN_SERVER_ALIAS: &str = "vd";
++
+ // ---- build-time endpoints (empty string == not configured) ----------------
+-pub const ID_SERVER: &str = or_empty(option_env!("VEESTADESK_ID_SERVER"));
+-pub const RELAY_SERVER: &str = or_empty(option_env!("VEESTADESK_RELAY_SERVER"));
++pub const ID_SERVER: &str = or_default(option_env!("VEESTADESK_ID_SERVER"), DEFAULT_ID_SERVER);
++pub const ID_SERVER_2: &str = or_empty(option_env!("VEESTADESK_ID_SERVER_2"));
++pub const ID_SERVER_3: &str = or_empty(option_env!("VEESTADESK_ID_SERVER_3"));
++pub const RELAY_SERVER: &str =
++    or_default(option_env!("VEESTADESK_RELAY_SERVER"), DEFAULT_RELAY_SERVER);
+ pub const API_SERVER: &str = or_empty(option_env!("VEESTADESK_API_SERVER"));
+-pub const SERVER_PUBLIC_KEY: &str = or_empty(option_env!("VEESTADESK_SERVER_PUBLIC_KEY"));
++pub const SERVER_PUBLIC_KEY: &str = or_default(
++    option_env!("VEESTADESK_SERVER_PUBLIC_KEY"),
++    DEFAULT_SERVER_PUBLIC_KEY,
++);
+ pub const UPDATE_URL: &str = or_empty(option_env!("VEESTADESK_UPDATE_URL"));
+ pub const SOURCE_URL: &str = or_empty(option_env!("VEESTADESK_SOURCE_URL"));
+ 
+-// ---- product web pages (default: the company site, veesta.com) -------------
++// ---- product web pages (default: the company site, www.veesta.com) ---------
+ // These mirror the upstream site layout under the company domain; each can
+ // be overridden at build time.
+-pub const WEBSITE_URL: &str = or_default(option_env!("VEESTADESK_WEBSITE_URL"), "https://veesta.com");
++pub const WEBSITE_URL: &str = or_default(option_env!("VEESTADESK_WEBSITE_URL"), "https://www.veesta.com");
+ pub const SUPPORT_URL: &str = or_default(
+     option_env!("VEESTADESK_SUPPORT_URL"),
+-    "https://veesta.com/docs/en/technical-support",
++    "https://www.veesta.com/docs/en/technical-support",
+ );
+-pub const DOCS_URL: &str = or_default(option_env!("VEESTADESK_DOCS_URL"), "https://veesta.com/docs/en");
++pub const DOCS_URL: &str = or_default(option_env!("VEESTADESK_DOCS_URL"), "https://www.veesta.com/docs/en");
+ pub const PRIVACY_URL: &str = or_default(
+     option_env!("VEESTADESK_PRIVACY_URL"),
+-    "https://veesta.com/privacy.html",
++    "https://www.veesta.com/privacy.html",
+ );
+ pub const DOWNLOAD_URL: &str = or_default(
+     option_env!("VEESTADESK_DOWNLOAD_URL"),
+-    "https://veesta.com/download",
++    "https://www.veesta.com/download",
+ );
+ 
+-/// Compiled-in ID servers. Empty unless `VEESTADESK_ID_SERVER` was set.
+-pub const DEFAULT_ID_SERVERS: &[&str] = if ID_SERVER.is_empty() {
+-    &[]
+-} else {
+-    &[ID_SERVER]
++/// Compiled-in ID servers, in order of preference. Empty only when the build
++/// set `VEESTADESK_ID_SERVER` to the empty string.
++pub const DEFAULT_ID_SERVERS: &[&str] = match (
++    ID_SERVER.is_empty(),
++    ID_SERVER_2.is_empty(),
++    ID_SERVER_3.is_empty(),
++) {
++    (true, _, _) => &[],
++    (false, true, true) => &[ID_SERVER],
++    (false, false, true) => &[ID_SERVER, ID_SERVER_2],
++    (false, true, false) => &[ID_SERVER, ID_SERVER_3],
++    (false, false, false) => &[ID_SERVER, ID_SERVER_2, ID_SERVER_3],
+ };
+ 
+ /// Display name for an application name: the stock product is shown as
+@@ -200,7 +229,7 @@ mod tests {
+         // Spelled in pieces so that brand-mapping tools never rewrite it.
+         let upstream_domain = ["rust", "desk", ".com"].concat();
+         for v in [
+-            ID_SERVER, RELAY_SERVER, API_SERVER, UPDATE_URL, WEBSITE_URL, SUPPORT_URL, DOCS_URL,
++            ID_SERVER, ID_SERVER_2, ID_SERVER_3, RELAY_SERVER, API_SERVER, UPDATE_URL, WEBSITE_URL, SUPPORT_URL, DOCS_URL,
+             PRIVACY_URL, DOWNLOAD_URL, SOURCE_URL,
+         ] {
+             assert!(!v.contains(&upstream_domain), "upstream endpoint compiled in: {v}");
+@@ -209,11 +238,24 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn service_endpoints_have_no_default() {
+-        // A server is only usable together with its key, so nothing is
+-        // compiled in unless the build supplied it.
++    fn default_server_comes_with_its_key() {
++        // A server is only usable together with its key: the two defaults go
++        // together, and a build that names a server must not end up keyless.
+         if option_env!("VEESTADESK_ID_SERVER").is_none() {
+-            assert!(ID_SERVER.is_empty() && DEFAULT_ID_SERVERS.is_empty());
++            assert_eq!(ID_SERVER, DEFAULT_ID_SERVER);
++            assert_eq!(DEFAULT_ID_SERVERS.first(), Some(&DEFAULT_ID_SERVER));
++        }
++        if option_env!("VEESTADESK_SERVER_PUBLIC_KEY").is_none() {
++            assert_eq!(SERVER_PUBLIC_KEY, DEFAULT_SERVER_PUBLIC_KEY);
++        }
++        // 32-byte Ed25519 public key in standard base64.
++        assert_eq!(DEFAULT_SERVER_PUBLIC_KEY.len(), 44);
++        assert!(DEFAULT_SERVER_PUBLIC_KEY.ends_with('='));
++        assert!(DEFAULT_ID_SERVERS.len() <= 3);
++        assert!(!DEFAULT_ID_SERVERS.iter().any(|s| s.is_empty()));
++        // The API and update endpoints still have no default.
++        if option_env!("VEESTADESK_API_SERVER").is_none() {
++            assert!(API_SERVER.is_empty());
+         }
+         if option_env!("VEESTADESK_UPDATE_URL").is_none() {
+             assert!(!has_update_url());
+@@ -234,7 +276,7 @@ mod tests {
+     #[test]
+     fn web_pages_default_to_the_company_domain() {
+         if option_env!("VEESTADESK_WEBSITE_URL").is_none() {
+-            assert_eq!(WEBSITE_URL, format!("https://{COMPANY_DOMAIN}"));
++            assert_eq!(WEBSITE_URL, format!("https://www.{COMPANY_DOMAIN}"));
+         }
+     }
+ }
+-- 
+2.43.0
+

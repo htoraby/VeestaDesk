@@ -1,7 +1,7 @@
 From 6b6557d65e4cf4930184bbb271c0d9356f7b5072 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:24:33 +0000
-Subject: [PATCH 3/5] Use the Veesta Desk name in the crash notice and
+Subject: [PATCH 3/6] Use the Veesta Desk name in the crash notice and
  display-server override
 
 This older hbb_common revision (used by the server) still carried two

@@ -1,7 +1,7 @@
 From c360b4f8341c0b1beddf7dee5e906b5cc6dd6de2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:41:40 +0000
-Subject: [PATCH 04/17] Rebrand the user interface (Flutter, legacy Sciter)
+Subject: [PATCH 04/19] Rebrand the user interface (Flutter, legacy Sciter)
 
 - Window titles, About pages and messages use the display name
   "Veesta Desk"; paths keep the identifier form.
