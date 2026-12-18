@@ -1,5 +1,10 @@
 # Release Report
 
+State after round 6 (2026-12-19). **Not ready for distribution**: stock
+clients cannot reach the company server until the owner creates the DNS
+record `vd.veesta.net` → `2.144.25.25` (`KNOWN_ISSUES.md` item 1), and the
+artwork is still a proposal.
+
 ## Artifacts
 
 Checksums and sizes: `../artifacts/MANIFEST.md` and `../artifacts/SHA256SUMS`
@@ -7,31 +12,35 @@ Checksums and sizes: `../artifacts/MANIFEST.md` and `../artifacts/SHA256SUMS`
 
 | Artifact | Produced by | Contents |
 | --- | --- | --- |
-| `client/linux/veestadesk-1.5.5-linux-x86_64.deb` | `scripts/build/build-client-linux.sh` | Flutter client, `libveestadesk.so`, service unit, desktop entries, icons, licence and NOTICE. Round-5 build of 2026-12-18 (28,068,218 bytes): company server and key compiled in, new placeholder icon |
-| `client/linux/veestadesk-1.5.5-linux-x86_64.rpm`, `…-suse.rpm` | `scripts/build/package-client-linux.sh` | same payload as RPM (Fedora-style and SUSE-style); built, not install-tested |
+| `client/linux/veestadesk-1.5.5-linux-x86_64.deb` | `scripts/build/build-client-linux.sh` | Flutter client, `libveestadesk.so`, service unit, desktop entries, icons, licence and NOTICE. Round-6 build (28,069,066 bytes): built-in server `vd.veesta.net:21116` / `:21117` and its key (internal default, not shown in the UI), artwork proposal A |
+| `client/linux/veestadesk-1.5.5-linux-x86_64.rpm`, `…-suse.rpm` | `scripts/build/package-client-linux.sh` | same payload as RPM (Fedora-style and SUSE-style), round 6; built, not install-tested |
 | `server/linux/veestadesk-server-1.1.16-linux-x86_64.tar.gz` | `scripts/release/package-server.sh` | static `veestadesk-hbbs` (with Change ID), `veestadesk-hbbr`, `veestadesk-utils`; `deploy/` scripts; systemd units; LICENSE, NOTICE, README, BUILD-INFO |
 | `server/linux/bin/*` | same | the three static binaries on their own |
 
-The static server binaries were built on 2026-12-18 from the same source as
-the glibc build that passed the server tests (28/28) and the integration
-test (28/28); the static binaries themselves were not run through those
-tests in round 5, and the deployment test (40/40) dates from 2026-12-17.
+The static server binaries were rebuilt in round 6. The packaged binaries
+themselves passed the server smoke tests (27/27, `--no-cargo`); the glibc
+build of the same source passed the server tests (28/28) and the integration
+test (28/28). The integration test did not use the static binaries, and the
+deployment test (40/40) dates from 2026-12-17.
 
-Windows client (built by `.github/workflows/build-windows.yml` on a `windows-2022` runner; unsigned; compiled and version-checked, not install-tested). The files in `artifacts/client/windows/` are from run 5:
+Windows client (built by `.github/workflows/build-windows.yml` on a
+`windows-2022` runner; unsigned; compiled and version-checked, not
+install-tested). **The files currently in `artifacts/client/windows/` are
+from run 5**: old (rejected) icon and the IP-address default `2.144.25.25`,
+not the round-6 host name. CI run 6 (id 50375817485, commit `b5bc490`, x64
+and x86) is in progress: pending (run 6).
 
-**Run 5 (id 50343606548, commit `34f4244`, 2026-12-18): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,171,904 bytes, `veestadesk-windows-x64.msi` 26,672,883 bytes, `veestadesk-windows-x64-portable.zip`. x86 (legacy Sciter UI, first run of the new job): `veestadesk-windows-x86.exe` 13,650,944 bytes (PE32, Intel 80386) and `veestadesk-windows-x86-portable.zip`, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check, `veestadesk.exe --version` equal to 1.5.5). Checked here afterwards: the default ID server, its public key and `www.veesta.com` are present as strings in `libveestadesk.dll` (x64) and `veestadesk.exe` (x86); branding audit with all artifacts: 0 unexplained. Not installed or run interactively on Windows; unsigned.
+<!-- WINDOWS-RUN-6 -->
 
+**Run 5 (id 50343606548, commit `34f4244`, 2026-12-18): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,171,904 bytes, `veestadesk-windows-x64.msi` 26,672,883 bytes, `veestadesk-windows-x64-portable.zip`. x86 (legacy Sciter UI, first run of the new job): `veestadesk-windows-x86.exe` 13,650,944 bytes (PE32, Intel 80386) and `veestadesk-windows-x86-portable.zip`, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check, `veestadesk.exe --version` equal to 1.5.5). Checked here afterwards: the default ID server (then `2.144.25.25:21116`), its public key and `www.veesta.com` are present as strings in `libveestadesk.dll` (x64) and `veestadesk.exe` (x86); branding audit with all artifacts: 0 unexplained. Not installed or run interactively on Windows; unsigned.
 
 | Artifact | Contents |
 | --- | --- |
 | `client/windows/veestadesk-windows-x64.exe` | self-extracting installer / portable launcher |
 | `client/windows/veestadesk-windows-x64.msi` | MSI package (own upgrade code and component GUIDs) |
 | `client/windows/veestadesk-windows-x64-portable.zip` | the unpacked application directory |
-
-Planned once run 5 succeeds: `client/windows/veestadesk-windows-x86.exe` and
-`veestadesk-windows-x86-portable.zip` (32-bit, legacy Sciter UI, includes the
-third-party `sciter.dll`; its redistribution terms must be confirmed by the
-owner before distribution).
+| `client/windows/veestadesk-windows-x86.exe` | 32-bit, legacy Sciter UI |
+| `client/windows/veestadesk-windows-x86-portable.zip` | 32-bit application directory, includes the third-party `sciter.dll` (redistribution terms to be confirmed by the owner) |
 
 Not in this release: macOS, Android and iOS clients, the server's Windows
 GUI, Docker images, Flatpak/AppImage/pacman packages. None of the artifacts
@@ -46,22 +55,26 @@ sudo veestadesk-server-1.1.16-linux-x86_64/deploy/install.sh         # server
 sudo /opt/veestadesk-server/deploy/configure.sh --show               # prints the server public key
 ```
 
-A stock client uses the company server (`2.144.25.25:21116`, relay
-`:21117`, its public key compiled in) while Settings → Network is empty. To
-use another server, enter its address **and** key in the client (Settings →
-Network). Change ID needs a server running today's `veestadesk-hbbs`.
-See `documentation/SERVER_INSTALLATION.md` and `CLIENT_CONFIGURATION.md`.
+A stock round-6 client uses the built-in server (`vd.veesta.net:21116`,
+relay `:21117`, its public key compiled in) **internally** while the user's
+ID-server setting is empty; Settings → Network → ID/Relay server stays empty
+and nothing is written to the settings. This works only once
+`vd.veesta.net` resolves to `2.144.25.25`. To use another server, enter its
+address **and** its key in the client (an empty Key falls back to the
+built-in key, which does not match another server). Change ID needs a
+server running the current `veestadesk-hbbs`. See
+`documentation/SERVER_INSTALLATION.md` and `CLIENT_CONFIGURATION.md`.
 
 ## Source deliverables
 
 | Item | Location |
 | --- | --- |
-| Client: 19 commits on upstream 1.5.5 (379 files changed) | `sources/veestadesk-client.bundle`, `sources/patches/veestadesk-client/` |
-| Server: 10 commits on upstream 1.1.16 (77 files changed) | `sources/veestadesk-server.bundle`, `sources/patches/veestadesk-server/` |
-| hbb_common fork: 5 commits (client branch), 6 (server branch) | `sources/hbb_common.bundle`, `sources/patches/hbb_common-*/` |
-| Exact heads | `sources/SOURCES.txt` (client `4369e42`, server `9cae1df`) |
+| Client: 20 commits on upstream 1.5.5 (379 files changed) | `sources/veestadesk-client.bundle`, `sources/patches/veestadesk-client/` |
+| Server: 11 commits on upstream 1.1.16 (77 files changed) | `sources/veestadesk-server.bundle`, `sources/patches/veestadesk-server/` |
+| hbb_common fork: 6 commits (client branch), 7 (server branch) | `sources/hbb_common.bundle`, `sources/patches/hbb_common-*/` |
+| Exact heads | `sources/SOURCES.txt` (client `b6171df`, server `fc6cb6e`) |
 
-`../artifacts/MANIFEST.md` was regenerated after the round-5 commits and names these heads. The Linux packages were built from the working trees that those commits record.
+`../artifacts/MANIFEST.md` was regenerated after the round-6 commits and names these heads. The Linux packages were built from the working trees that those commits record.
 
 `scripts/setup/fetch-sources.sh` clones the public upstream repositories and
 adds the Veesta Desk commits from the bundles; this was verified to reproduce
@@ -71,14 +84,14 @@ the same commit hashes. The repositories have no Git host of their own yet.
 
 | Item | Status |
 | --- | --- |
-| Linux server builds, runs, deploys | done, tested (round-5 glibc build tested; deployment test from 2026-12-17) |
-| Linux client builds, runs, connects | done, tested (round 5: integration 28/28) |
-| Windows client, round 5 (x64, x86) | built in CI run 5; not installed or tested on Windows; unsigned |
-| Branding audit | sources: zero unexplained (2026-12-18); with all artifacts including Windows run 5: zero unexplained (2026-12-18) |
+| Linux server builds, runs, deploys | done, tested (round 6: glibc build 28/28, packaged static binaries 27/27 smoke tests; deployment test from 2026-12-17) |
+| Linux client builds, runs, connects | done, tested against an isolated test server (round 6: integration 28/28) |
+| Windows client, round 6 (x64, x86) | pending (run 6); `artifacts/client/windows/` still holds run 5 (old icon, IP default). Not installed or tested on Windows; unsigned |
+| Branding audit | round 5: zero unexplained (sources and all round-5 artifacts); round 6: pending (run 6) |
 | Licence texts and notices shipped | done for `.deb`, `.rpm`, server archive |
 | In-app licence notice | removed from the About page at the owner's request (2026-12-18); see `KNOWN_ISSUES.md` |
-| Official artwork | open: new placeholder artwork in use (`reports/screenshots/icon-preview.png`) |
-| Production server address and key compiled into the client | done: `2.144.25.25` and its key; not tested against that server; a DNS name is recommended |
+| Official artwork | open: proposal A applied pending the owner's choice among A–D (`reports/screenshots/icon-options.png`) |
+| Production server compiled into the client | done in code: `vd.veesta.net` (ID `:21116`, relay `:21117`) and its key, internal default. **Blocked on DNS**: on 2026-12-19 `vd.veesta.net` resolved to `62.210.16.61`, not `2.144.25.25`; owner must create the A record. Never tested against the real server |
 | Source offer URL (`VEESTADESK_SOURCE_URL`) | open; now the only in-app pointer to the source, so recommended before release |
 | `sciter.dll` redistribution (32-bit build) | open: owner to confirm |
 | Code signing (Windows, macOS, Android) | open |

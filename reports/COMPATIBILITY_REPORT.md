@@ -19,14 +19,14 @@ backward compatible between those revisions.
 | Veesta Desk client ↔ Veesta Desk Server: registration with key | works |
 | Veesta Desk ↔ Veesta Desk, direct session brokered by the ID server | works |
 | Veesta Desk ↔ Veesta Desk, relayed session | works |
-| Veesta Desk client changes its ID through Veesta Desk Server (Change ID) | works (2026-12-18) |
+| Veesta Desk client changes its ID through Veesta Desk Server (Change ID) | works (2026-12-18; repeated in round 6, 2026-12-19) |
 | Upstream client 1.5.5 → Veesta Desk host via Veesta Desk Server | works (tested 2026-12-17 with the previous builds; not repeated) |
 | Veesta Desk → upstream host; any client ↔ upstream server | not tested |
 | Upstream client using Change ID against Veesta Desk Server | not tested |
-| Any client ↔ the company server 2.144.25.25 | not tested |
+| Any client ↔ the company server (`2.144.25.25`, built in as `vd.veesta.net` since round 6) | not tested; on 2026-12-19 `vd.veesta.net` did not yet resolve to that server (`KNOWN_ISSUES.md` item 1) |
 
-Details and evidence: `TEST_REPORT.md`. The 2026-12-18 results come from the
-round-5 `.deb` and the glibc server build.
+Details and evidence: `TEST_REPORT.md`. The current results (round 6,
+2026-12-19) come from the round-6 `.deb` and the glibc server build.
 
 ## The protocol is unchanged
 
@@ -86,9 +86,10 @@ upstream virtual-display and printer drivers.
 - Linux packages: built on Ubuntu 24.04, require glibc ≥ 2.38. Older
   distributions need a build in an older environment, as upstream does.
 - Server archive: statically linked, no glibc requirement.
-- Windows: x64 client (Flutter UI). A 32-bit (x86) client with the legacy
-  Sciter UI is being added (workflow job `build-windows-x86`, built in run 5, not tested on Windows);
-  it has fewer features than the Flutter UI.
+- Windows: x64 client (Flutter UI) and a 32-bit (x86) client with the
+  legacy Sciter UI (workflow job `build-windows-x86`; built in run 5, run 6
+  pending (run 6); not tested on Windows); the x86 client has fewer features
+  than the Flutter UI.
 - Two clients on one machine derive the same ID from the MAC address
   (upstream behaviour); relevant only for testing.
 
