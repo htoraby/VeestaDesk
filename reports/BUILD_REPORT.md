@@ -1,7 +1,9 @@
 # Build Report
 
-Session of 2026-12-17, Ubuntu 24.04 x86-64 cloud container (4 cores, 15 GB RAM).
-Raw facts: `logs/build-facts.txt`. Pinned versions: `../scripts/env.sh`.
+Sessions of 2026-12-17 and 2026-12-18, Ubuntu 24.04 x86-64 cloud container
+(4 cores, 15 GB RAM). Raw facts: `logs/build-facts.txt`; the round-5 rebuilds
+of 2026-12-18 are in `logs/*-r5.log` and `logs/server-build-changeid.log`.
+Pinned versions: `../scripts/env.sh`.
 
 ## Toolchain actually used
 
@@ -39,6 +41,22 @@ failures.**
 | Server Windows GUI (`ui/`) | **not built** | Windows-only Tauri application |
 | Docker images | **not built** | deferred by the project owner |
 
+### Round 5 rebuild (2026-12-18)
+
+After today's changes (company server compiled in as the default, Change ID
+in the server, `<id>@vd` alias, About page simplified, account pages hidden
+without an API server, new placeholder icon; see
+`../documentation/CLIENT_CONFIGURATION.md` and `SERVER_CONFIGURATION.md`):
+
+| Target | Command / log | Result |
+| --- | --- | --- |
+| Linux client | `scripts/build/build-client-linux.sh`, `logs/client-build-r5.log` | **built**, exit 0: cargo 8 min 04 s, Flutter bundle, `veestadesk-1.5.5.deb` 28,068,218 bytes |
+| Linux client RPMs | `scripts/build/package-client-linux.sh`, `logs/client-package-r5.log` | **built**: `veestadesk-1.5.5-0.x86_64.rpm` and `…-suse.rpm` (34 MB each); not installed |
+| Linux server, glibc | `logs/server-build-changeid.log` | **built**, exit 0 (incremental, 32.80 s): `veestadesk-hbbs` 5,852,152 bytes, `veestadesk-hbbr` 3,269,080, `veestadesk-utils` 472,528. Used for the server and integration tests |
+| Linux server, static (musl) | `logs/server-build-musl-r5.log` | **built**, exit 0 (1 min 09 s); these binaries are the ones packaged in `../artifacts/server/linux/` |
+| Legacy Sciter UI, compile check | `cargo check --release --features inline`, `logs/sciter-check-r5.log` | exit 0 (3 min 39 s, warnings only). A **compile check on Linux only**, not a Windows build and not a run of the Sciter UI |
+| Windows x64 and x86 | GitHub Actions run 5 | **built** (both jobs succeeded), see below |
+
 `veestadesk-hbbs` is about 3.7 MB smaller than upstream `hbbs`: with no update
 service configured the version-check code (HTTP client and TLS stack) is
 unreachable and removed by link-time optimisation.
@@ -56,8 +74,21 @@ repository as `.github/workflows/veestadesk-windows.yml`). No code signing.
 | 2 | bridge generation and the third-party `RustDeskTempTopMostWindow` build succeeded; the Windows job failed because the runner image has no `unzip` for the pinned Flutter setup action. Fixed by adding a step. |
 | 3 | **built** (native libraries 50 min, client 30 min). MSI and unpacked application correct; the self-extracting `.exe` was only 363 KB: the packer's payload-marker length constant still assumed the old 8-byte name, so the payload was never recognised and was optimised away. Fixed in `libs/portable/src/bin_reader.rs`. |
 | 4 | **built, all three artifacts correct**: `veestadesk-windows-x64.exe` (25.7 MB), `veestadesk-windows-x64.msi` (26.7 MB), `veestadesk-windows-x64-portable.zip`. `veestadesk.exe --version` reports 1.5.5 on the runner. |
+| 5 | **built (see the paragraph below).** Run id 50343606548 on commit `34f4244` (round-5 sources: built-in server, new icon). Jobs: `build-windows` (x64) and the new `build-windows-x86` (32-bit, legacy Sciter UI, bundles the third-party `sciter.dll`). In progress when this report was written. |
 
-The Windows build was **compiled and its `--version` checked on the runner; it has not been installed or run interactively** (no remote session, installer, service or driver test on Windows). Artifacts are unsigned. The remote-printer driver step is optional in the workflow and was included in this run.
+**Run 5 (id 50343606548, commit `34f4244`, 2026-12-18): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,171,904 bytes, `veestadesk-windows-x64.msi` 26,672,883 bytes, `veestadesk-windows-x64-portable.zip`. x86 (legacy Sciter UI, first run of the new job): `veestadesk-windows-x86.exe` 13,650,944 bytes (PE32, Intel 80386) and `veestadesk-windows-x86-portable.zip`, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check, `veestadesk.exe --version` equal to 1.5.5). Checked here afterwards: the default ID server, its public key and `www.veesta.com` are present as strings in `libveestadesk.dll` (x64) and `veestadesk.exe` (x86); branding audit with all artifacts: 0 unexplained. Not installed or run interactively on Windows; unsigned.
+
+The Windows build was **compiled and its `--version` checked on the runner; it has not been installed or run interactively** (no remote session, installer, service or driver test on Windows). Artifacts are unsigned. The remote-printer driver step is optional in the workflow and was included in run 4.
+
+The Windows files in `../artifacts/client/windows/` are those of run 5 (x64 and 32-bit).
+
+The 32-bit job (`build-windows-x86`) builds the legacy Sciter UI because
+Flutter has no 32-bit Windows target (as upstream's
+`build-for-windows-sciter` job does), and downloads the proprietary
+`sciter.dll` (x32) from `c-smile/sciter-sdk` at a pinned commit into its
+package; its redistribution terms must be confirmed by the owner (see
+`KNOWN_ISSUES.md`). On Linux, only the compile check above has been done
+for that code path.
 
 ## Build errors met and fixed
 

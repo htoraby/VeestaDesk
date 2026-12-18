@@ -30,6 +30,8 @@ ENTRIES = [
     # source-level patterns rely on. Each entry names the exact fragment.
     ("binary", "*", r"^rustdeskH3$", 4,
      "first eight bytes of the wire value `rustdesk_idd`, compiled as an inline comparison (src/virtual_display_manager.rs)"),
+    ("binary", "*", r"rustdesk_iddamyuni_idd", 4,
+     "the wire value `rustdesk_idd` (name of upstream's signed virtual display driver) merged by the linker with the neighbouring literal `amyuni_idd` (32-bit Windows build)"),
     ("binary", "*", r"upgrade_rustdesk|rustdesk docs ", 4,
      "fragment of a protected identifier split by string merging: the translation key of the upstream commercial server or a message-box help-link key"),
     ("binary", "*", r"^\s*RustDesk\)?\s*$", 7,

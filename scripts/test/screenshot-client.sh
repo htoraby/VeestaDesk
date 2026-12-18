@@ -4,8 +4,8 @@
 # Network and About, in English and Persian.
 #   screenshot-client.sh [--bundle DIR] [--out DIR]
 # Default bundle: the Flutter build output of the client checkout.
-# Uses a throw-away HOME; no server is configured, so the main window also
-# shows the "no server configured" state.
+# Uses a throw-away HOME that points the client at 127.0.0.1, so that a test
+# run never registers with the compiled-in company server.
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 BUNDLE="$CLIENT_DIR/flutter/build/linux/x64/release/bundle"; OUT="$VEESTA_ROOT/reports/screenshots"
@@ -23,6 +23,7 @@ click() { DISPLAY=$DISP xdotool mousemove "$1" "$2" click 1; sleep 3; }
 
 for lang in en fa; do
   WORK="$(mktemp -d /tmp/veesta-shot.XXXXXX)"; mkdir -p "$WORK/home/.config/veestadesk" "$WORK/run"
+  printf "[options]\ncustom-rendezvous-server = '127.0.0.1'\n" > "$WORK/home/.config/veestadesk/VeestaDesk2.toml"
   [ "$lang" = en ] || printf "[options]\nlang = '%s'\n" "$lang" > "$WORK/home/.config/veestadesk/VeestaDesk_local.toml"
   HOME="$WORK/home" DISPLAY=$DISP LIBGL_ALWAYS_SOFTWARE=1 XDG_RUNTIME_DIR="$WORK/run" \
     dbus-run-session -- "$BUNDLE/veestadesk" > "$WORK/app.log" 2>&1 & APP=$!
@@ -34,7 +35,7 @@ for lang in en fa; do
   MENU_X=944; NAV_X=310
   click "$MENU_X" 115;  shot "client-settings-$lang.png"
   click "$NAV_X" 305;   shot "client-network-$lang.png"
-  click "$NAV_X" 431;   shot "client-about-$lang.png"
+  click "$NAV_X" 389;   shot "client-about-$lang.png"   # no Account entry without an API server
   kill "$APP" 2>/dev/null; pkill -f "$BUNDLE/veestadesk" 2>/dev/null; sleep 2
   [ "$(id -u)" -eq 0 ] && rm -rf /tmp/VeestaDesk-0
   rm -rf "$WORK"

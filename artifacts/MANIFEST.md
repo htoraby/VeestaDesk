@@ -1,7 +1,7 @@
 # Veesta Desk release artifacts
 
-Generated 2026-12-18T16:51:54Z by `scripts/release/collect-artifacts.sh`.
-Client source: `78c05449a82bbf742d5333c368248cdd3ba1041b` (upstream 1.5.5). Server source: `3bf5928670ce37d8e6565c28f1b7b0d4922f320d` (upstream 1.1.16).
+Generated 2026-12-18T17:33:15Z by `scripts/release/collect-artifacts.sh`.
+Client source: `4369e42aea99e6d0a83c63ad190075678d3e4eba` (upstream 1.5.5). Server source: `9cae1df8055e3a3a29d5a4bed5f892f34410dea8` (upstream 1.1.16).
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
@@ -11,9 +11,11 @@ Client source: `78c05449a82bbf742d5333c368248cdd3ba1041b` (upstream 1.5.5). Serv
 | `client/linux/veestadesk-1.5.5-linux-x86_64.deb` | 27M | `df84525a95f1263e7ee74566e27b02df98493373c76c76791bb0fbefbbcdf5b5` |
 | `client/linux/veestadesk-1.5.5-linux-x86_64.rpm` | 34M | `1350c3f58616145f757357d2cb36ba37026d81e8a45fa279d759e7622d53d22c` |
 | `client/macos/README.md` | 4.0K | `5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280` |
-| `client/windows/veestadesk-windows-x64-portable.zip` | 34M | `fa6f672266b574e66eeb7e9f561fbb69e31e18915f5675d753cc2b9deff934ee` |
-| `client/windows/veestadesk-windows-x64.exe` | 25M | `3a23b38ebed1de3659611b820011b3190f5454ab03749be4d5bec1487f86867b` |
-| `client/windows/veestadesk-windows-x64.msi` | 26M | `718d7474c763566351de556031c021dc8525530d7b594ac1956c2ae39616502a` |
+| `client/windows/veestadesk-windows-x64-portable.zip` | 34M | `b6521b8a854a6ce7d42c027617c3ffdf88c93138064bae639d1f0677de6ef3b2` |
+| `client/windows/veestadesk-windows-x64.exe` | 25M | `13e1c301772f8667df1fdada6bf592bec463e1c61124256240631abd7be30928` |
+| `client/windows/veestadesk-windows-x64.msi` | 26M | `a3067537d04bc64aec27ef72e3b35a032ccd0116f882339eb238dcfa639d2fb9` |
+| `client/windows/veestadesk-windows-x86-portable.zip` | 19M | `0c18b1620f620ace8c2fb7b5b15c48d058df9a248321a9ea31cfba09f5accb09` |
+| `client/windows/veestadesk-windows-x86.exe` | 14M | `60c093ae97c9938ffe9062871991500b14abcd820c72b19b1a20b88231ad3d83` |
 | `server/docker/README.md` | 4.0K | `5bb0e125e23e79af74e9d2f3d264a55731202b63f686f7f7df9dbce39a89a280` |
 | `server/linux/bin/veestadesk-hbbr` | 3.3M | `4abbcd702aec47069dc39faafcb96096be8d69d8b59b580cf3b8334092ed8451` |
 | `server/linux/bin/veestadesk-hbbs` | 5.8M | `5e30c1b26c04df26c8539d868f63200bd9b576a92e25a8b08f3c2cabc9ab3462` |

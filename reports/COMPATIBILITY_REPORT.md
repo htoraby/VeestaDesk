@@ -19,10 +19,14 @@ backward compatible between those revisions.
 | Veesta Desk client ↔ Veesta Desk Server: registration with key | works |
 | Veesta Desk ↔ Veesta Desk, direct session brokered by the ID server | works |
 | Veesta Desk ↔ Veesta Desk, relayed session | works |
-| Upstream client 1.5.5 → Veesta Desk host via Veesta Desk Server | works |
+| Veesta Desk client changes its ID through Veesta Desk Server (Change ID) | works (2026-12-18) |
+| Upstream client 1.5.5 → Veesta Desk host via Veesta Desk Server | works (tested 2026-12-17 with the previous builds; not repeated) |
 | Veesta Desk → upstream host; any client ↔ upstream server | not tested |
+| Upstream client using Change ID against Veesta Desk Server | not tested |
+| Any client ↔ the company server 2.144.25.25 | not tested |
 
-Details and evidence: `TEST_REPORT.md`.
+Details and evidence: `TEST_REPORT.md`. The 2026-12-18 results come from the
+round-5 `.deb` and the glibc server build.
 
 ## The protocol is unchanged
 
@@ -40,6 +44,20 @@ purpose:
 | help-link keys `rustdesk docs …` | a peer sends the key, the receiver looks it up |
 | `RustDeskIddDriver`, `RustDeskPrinterDriver`, privacy window class | fixed by upstream's signed Windows drivers / helper DLL |
 | "RustDesk Server Pro" | names the upstream commercial server the client can also talk to |
+
+**Change ID** (2026-12-18) is a server-side addition that uses the
+existing `RegisterPk` message (`old_id`, `id`, `uuid`) and the existing
+result codes; no message was added. Against the upstream open-source server
+(or an older Veesta Desk Server) the client gets "Not yet supported by the
+server", as before. The server still does not offer key registration over
+TCP, so clients that register over TCP (proxy, "Use WebSocket", "Disable
+UDP") cannot register with it; that is upstream open-source server
+behaviour.
+
+The address alias `<id>@vd` reaches a peer through the client's built-in
+server; upstream's `<id>@public` is still accepted with the same meaning.
+Both are interpreted by the client (`is_builtin_server_alias()` in
+`src/client.rs`); the alias is not exercised by any test yet.
 
 Changed on purpose: the self-update metadata format uses Veesta Desk's own
 application id and signature context, so upstream-signed update metadata can
@@ -68,6 +86,9 @@ upstream virtual-display and printer drivers.
 - Linux packages: built on Ubuntu 24.04, require glibc ≥ 2.38. Older
   distributions need a build in an older environment, as upstream does.
 - Server archive: statically linked, no glibc requirement.
+- Windows: x64 client (Flutter UI). A 32-bit (x86) client with the legacy
+  Sciter UI is being added (workflow job `build-windows-x86`, built in run 5, not tested on Windows);
+  it has fewer features than the Flutter UI.
 - Two clients on one machine derive the same ID from the MAC address
   (upstream behaviour); relevant only for testing.
 

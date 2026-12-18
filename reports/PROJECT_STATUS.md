@@ -1,6 +1,7 @@
 # Project Status — Veesta Desk
 
-_Last updated: 2026-12-17 (end of session 1). This file is the hand-over
+_Last updated: 2026-12-18 (round 5: built-in server, Change ID, new icon,
+32-bit Windows job). This file is the hand-over
 document: a new session should be able to continue from here without redoing
 finished work._
 
@@ -70,10 +71,10 @@ from a shallow git fetch (byte-identical; vcpkg still verifies SHA-512).
 | Rule-driven rebranding of client and server | done (`scripts/branding/`) |
 | Temporary artwork + generator | done (`branding/`, `scripts/branding/generate-assets.py`) |
 | Branded server build | **OK** — `veestadesk-hbbs`, `veestadesk-hbbr`, `veestadesk-utils` 1.1.16 |
-| Branded client build | **OK** — `veestadesk-1.5.5.deb` 28,088,674 bytes |
-| Server smoke test (`scripts/test/run-server-tests.sh`) | **27/27 pass** |
-| Client↔server integration test (`scripts/test/integration-test.sh`) | **23/23 pass** |
-| Branding audit of sources (`scripts/test/branding-audit.py`) | **0 unexplained** |
+| Branded client build | **OK** — `veestadesk-1.5.5.deb` 28,088,674 bytes (session 1); round 5: 28,068,218 bytes |
+| Server smoke test (`scripts/test/run-server-tests.sh`) | **28/28 pass** (round 5, glibc build) |
+| Client↔server integration test (`scripts/test/integration-test.sh`) | **28/28 pass** (round 5: round-5 `.deb` + glibc server build) |
+| Branding audit of sources (`scripts/test/branding-audit.py`) | **0 unexplained** (re-run 2026-12-18); with all round-5 artifacts (Linux, Windows x64/x86, server): **0 unexplained** |
 | Server systemd units + management scripts (`veestadesk-server/deploy/linux/`) | written; units pass `systemd-analyze verify`; **not run under systemd** (none in this container) |
 
 ## 6. State at the end of session 1 (2026-12-17)
@@ -81,19 +82,60 @@ from a shallow git fetch (byte-identical; vcpkg still verifies SHA-512).
 Done since the table above: logical commits in all three repositories
 (client 17, server 8, hbb_common 4/5); client unit tests (all pass);
 static server build and release archive; server deployment test (40/40);
-integration test on the final packages (23/23); interoperability with the
+integration test on the final packages (23/23 at the time); interoperability with the
 unmodified upstream client; RPM packages; artifact collection with
 checksums; branding audit including binaries and packages (0 unexplained);
 documentation and reports; Windows CI workflow.
 
+## 6a. Round 5 (2026-12-18)
+
+Changes, at the owner's requests (details in
+`../documentation/CLIENT_CONFIGURATION.md` and `SERVER_CONFIGURATION.md`):
+company server `2.144.25.25:21116` (relay `:21117`) and its public key
+compiled in as defaults; web pages default to `https://www.veesta.com`;
+`<id>@vd` alias for the built-in server; Change ID implemented in
+`veestadesk-hbbs`; About pages without the RustDesk licence link and
+attribution box; account pages hidden without an API server; new
+placeholder icon (`screenshots/icon-preview.png`); Windows workflow job
+`build-windows-x86` (32-bit, legacy Sciter UI, bundles `sciter.dll`).
+Sources: client 19 commits (`4369e42`), server 10 (`9cae1df`), hbb_common
+5/6 (`sources/SOURCES.txt`).
+
+Verified in round 5 (logs in `logs/*-r5.log`): Linux client rebuilt
+(`veestadesk-1.5.5.deb` 28,068,218 bytes) and RPMs built; server glibc and
+static builds; server tests 28/28 (glibc); client unit tests (hbb_common
+branding 5, library 283, scrap 20, clipboard 21, Flutter 203 + 1 skipped);
+integration 28/28 (new: Change ID, built-in server); branding audit of
+sources 0 unexplained; `cargo check --release --features inline` of the
+Sciter code path on Linux (compile check only).
+
+Not verified in round 5: the packaged static server binaries in the server
+and integration tests; the deployment test (last 40/40 on 2026-12-17);
+interoperability with the upstream client; the company server itself
+(nobody has connected to 2.144.25.25). The `client-*.png` screenshots were re-captured with the round-5 build
+(10/10 captured; the client was pointed at 127.0.0.1 so it never contacted
+the company server).
+
+Windows run 5 (id 50343606548, commit `34f4244`, jobs x64 and x86):
+**done**:
+
+**Run 5 (id 50343606548, commit `34f4244`, 2026-12-18): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,171,904 bytes, `veestadesk-windows-x64.msi` 26,672,883 bytes, `veestadesk-windows-x64-portable.zip`. x86 (legacy Sciter UI, first run of the new job): `veestadesk-windows-x86.exe` 13,650,944 bytes (PE32, Intel 80386) and `veestadesk-windows-x86-portable.zip`, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check, `veestadesk.exe --version` equal to 1.5.5). Checked here afterwards: the default ID server, its public key and `www.veesta.com` are present as strings in `libveestadesk.dll` (x64) and `veestadesk.exe` (x86); branding audit with all artifacts: 0 unexplained. Not installed or run interactively on Windows; unsigned.
+
 Open (details in `KNOWN_ISSUES.md`):
 
-1. Windows client: **built** by the GitHub Actions workflow (run 4, 2026-12-18): `.exe`, `.msi`, portable zip in `artifacts/client/windows/`. Compiled and version-checked only; installation and use on Windows are untested; unsigned.
+1. Windows client: **built** by the GitHub Actions workflow (run 5, 2026-12-18): x64 `.exe`/`.msi`/portable zip and 32-bit `.exe`/portable zip in `artifacts/client/windows/`. Compiled and version-checked only; installation and use on Windows are untested; unsigned.
 2. macOS / Android / iOS builds, code signing.
-3. Owner decisions: server address + public key for production builds,
-   official artwork, legal entity name, source-offer URL, repository hosting.
-4. Next upstream server release (unreleased hardening commits after 1.1.16).
-5. Combined third-party licence notice.
+3. Owner decisions: official artwork, legal entity name, source-offer URL
+   (`VEESTADESK_SOURCE_URL`, recommended now that the About page has no
+   licence notice), `sciter.dll` redistribution terms for the 32-bit build,
+   a DNS name instead of the compiled-in IP address, repository hosting.
+4. Deploy today's `veestadesk-hbbs` on the company server (needed for
+   Change ID) and test a stock client against it.
+5. Commit the re-captured screenshots (keep the run log); re-run the
+   deployment test and the integration test against the packaged static
+   server binaries.
+6. Next upstream server release (unreleased hardening commits after 1.1.16).
+7. Combined third-party licence notice.
 
 To start a Windows build from a work branch: change
 `.github/windows-build.trigger`, commit and push. Poll with
@@ -110,17 +152,24 @@ To start a Windows build from a work branch: change
   package, Linux GTK application id, D-Bus name, Flutter method channels);
   URL scheme `veestadesk://`; core library `libveestadesk.so`
   (crate lib name `libveestadesk`, FRB class `VeestadeskImpl`).
-- **No upstream services.** No ID/relay/API/update server and no server key is
-  compiled in. Build-time settings (all in `branding.rs`):
+- **No upstream services; company server as default.** No upstream
+  ID/relay/API/update server or key is compiled in. Since 2026-12-18 the
+  company server `2.144.25.25:21116` / relay `:21117` and its public key are
+  the compiled-in defaults (owner's request); there is still no API or
+  update server. Build-time settings (all in `branding.rs`):
   `VEESTADESK_ID_SERVER`, `VEESTADESK_RELAY_SERVER`, `VEESTADESK_API_SERVER`,
   `VEESTADESK_SERVER_PUBLIC_KEY`, `VEESTADESK_UPDATE_URL`,
   `VEESTADESK_UPDATE_GITHUB_REPO`, `VEESTADESK_UPDATE_PUBLIC_KEY`,
   `VEESTADESK_UPDATE_KEY_ID`, `VEESTADESK_WEBSITE_URL`, `VEESTADESK_SUPPORT_URL`,
   `VEESTADESK_DOCS_URL`, `VEESTADESK_PRIVACY_URL`, `VEESTADESK_DOWNLOAD_URL`,
-  `VEESTADESK_SOURCE_URL`. Web pages default to `veesta.com`; service
-  endpoints have no default (a server is only usable with its public key).
-  With no server configured the client stays idle and shows
-  "No server configured…".
+  `VEESTADESK_SOURCE_URL` (plus `VEESTADESK_ID_SERVER_2`/`_3`). Web pages
+  default to `https://www.veesta.com`. Setting `VEESTADESK_ID_SERVER=""`
+  builds a client without a built-in server; such a client stays idle and
+  shows "No server configured…". `<id>@vd` addresses a peer through the
+  built-in server.
+- **Change ID** is implemented in `veestadesk-hbbs` (UUID + last
+  registered IP check, format check, rate limit); see
+  `../documentation/SERVER_CONFIGURATION.md`.
 - **Self-update is fail-closed.** The upstream release key is not trusted and
   there is no release repository unless supplied at build time.
 - **Server binaries**: `hbbs` → `veestadesk-hbbs`, `hbbr` → `veestadesk-hbbr`,
