@@ -1,7 +1,7 @@
 From b6171df9499414a468d80913f31bef2edbf0cc71 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 19:46:55 +0000
-Subject: [PATCH 20/20] Built-in server by host name, no own-server prompt, new
+Subject: [PATCH 20/22] Built-in server by host name, no own-server prompt, new
  artwork
 
 - hbb_common: the built-in ID/relay server is vd.veesta.net (used

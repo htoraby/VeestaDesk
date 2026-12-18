@@ -1,7 +1,7 @@
 From 7636ef1d8e3cdbe3d4168f2d426e2bb7fff27e1b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 16:28:17 +0000
-Subject: [PATCH 5/6] Compile in the company server as the default and use
+Subject: [PATCH 5/8] Compile in the company server as the default and use
  www.veesta.com
 
 The ID server, relay server and public key supplied by the product owner are

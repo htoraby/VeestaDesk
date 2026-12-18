@@ -1,7 +1,7 @@
 From fc6cb6e8ab9d1ddc7805ded9a013dbecc1fdb1e5 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 19:46:54 +0000
-Subject: [PATCH 11/11] Pick up the host-name server defaults and the new
+Subject: [PATCH 11/12] Pick up the host-name server defaults and the new
  artwork
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>

@@ -1,0 +1,1703 @@
+From 0e36969103a9a94726ac4f31146d4fd6f421a36f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 21:49:07 +0000
+Subject: [PATCH 21/22] Self-update from the company's own release tree
+
+The updater now takes its release base from the build (default: the
+company server, http://vd.veesta.net:21114/updates; GitHub stays available
+as a shorthand). The latest version is asked with a plain GET of
+<base>/latest.json that sends no device information. Every release URL
+must lie exactly below the base. Nothing downloaded is trusted before the
+Ed25519-signed metadata verifies with the compiled-in release key and the
+installer matches its signed size and SHA-256, which is why a plain-HTTP
+tree is acceptable. Release tooling accepts the same layout.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ libs/hbb_common                             |   2 +-
+ res/update/generate_update_metadata.py      |  99 ++-
+ res/update/test_generate_update_metadata.py |  97 ++-
+ res/update/update_metadata_policy.py        |  38 +-
+ src/common.rs                               | 630 ++++++++++++++++----
+ src/hbbs_http.rs                            |   4 +-
+ src/hbbs_http/downloader.rs                 |   4 +-
+ src/hbbs_http/http_client.rs                |  51 +-
+ src/ui/index.tis                            |  49 +-
+ src/update_metadata.rs                      |  34 +-
+ src/update_metadata_tests.rs                | 155 ++++-
+ src/updater.rs                              |   3 +-
+ src/updater/artifact.rs                     |  95 +--
+ src/updater/download.rs                     |   4 +-
+ 14 files changed, 1000 insertions(+), 265 deletions(-)
+
+diff --git a/libs/hbb_common b/libs/hbb_common
+index 5aceb7dfa..2e7cc785a 160000
+--- a/libs/hbb_common
++++ b/libs/hbb_common
+@@ -1 +1 @@
+-Subproject commit 5aceb7dfaaf4ee4019ba0cb072fcc9bd110bb15d
++Subproject commit 2e7cc785a41d668cf259948244a4fef7acb7d5ce
+diff --git a/res/update/generate_update_metadata.py b/res/update/generate_update_metadata.py
+index 08d3622c4..6245927c3 100644
+--- a/res/update/generate_update_metadata.py
++++ b/res/update/generate_update_metadata.py
+@@ -1,4 +1,56 @@
+ #!/usr/bin/env python3
++"""Sign and verify Veesta Desk self-update metadata.
++
++Release tree (served as static files by the update server, base URL ``B``;
++the client's default B is ``hbb_common::branding::DEFAULT_UPDATE_BASE_URL``,
++``http://vd.veesta.net:21114/updates``; GitHub Releases have the same layout
++under ``https://github.com/<owner>/<name>``)::
++
++    B/latest.json                                   {"url": "B/releases/tag/<X.Y.Z>"}
++    B/releases/tag/<X.Y.Z>                          human-readable release page
++    B/releases/download/<X.Y.Z>/veestadesk-update.json       (written by "sign")
++    B/releases/download/<X.Y.Z>/veestadesk-update.json.sig   (written by "sign")
++    B/releases/download/<X.Y.Z>/<installer files>
++
++``--release-base-url`` is ``B/releases/download`` (no trailing slash); each
++artifact URL becomes ``B/releases/download/<release-id>/<file name>``, which
++is exactly the prefix the client requires (src/updater/artifact.rs).
++B must be written canonically (lower-case scheme and host, no default port,
++plain path segments); http and https are both accepted.
++
++Release command for version X.Y.Z (run from the client repository root; the
++Ed25519 seed is the base64 of the 32-byte private seed, keep it secret)::
++
++    export VEESTADESK_UPDATE_ED25519_SEED=...        # secret, base64, 32 bytes
++    export VEESTADESK_UPDATE_ED25519_PUBLIC_KEY=...  # base64, 32 bytes
++    python3 res/update/generate_update_metadata.py check-key   # seed/key match the source
++    python3 res/update/generate_update_metadata.py sign \
++        --artifact windows x86_64 exe dist/veestadesk-X.Y.Z-x86_64.exe \
++        --artifact windows x86_64 msi dist/veestadesk-X.Y.Z-x86_64.msi \
++        --artifact windows x86    exe dist/veestadesk-X.Y.Z-x86-sciter.exe \
++        --version X.Y.Z --release-id X.Y.Z --package-id veestadesk \
++        --release-base-url http://vd.veesta.net:21114/updates/releases/download \
++        --published-at 2026-12-18T00:00:00Z \
++        --metadata-out out/veestadesk-update.json \
++        --signature-out out/veestadesk-update.json.sig
++    python3 res/update/generate_update_metadata.py verify \
++        --metadata out/veestadesk-update.json \
++        --signature out/veestadesk-update.json.sig \
++        --artifact dist/veestadesk-X.Y.Z-x86_64.exe \
++        --artifact dist/veestadesk-X.Y.Z-x86_64.msi \
++        --artifact dist/veestadesk-X.Y.Z-x86-sciter.exe \
++        --version X.Y.Z --release-id X.Y.Z --package-id veestadesk \
++        --release-base-url http://vd.veesta.net:21114/updates/releases/download
++
++``--artifact PLATFORM ARCH FORMAT PATH`` (repeatable): PLATFORM/ARCH/FORMAT
++must equal what the client asks for (current_update_platform/arch/format in
++src/updater/artifact.rs): Windows Flutter x64 -> ``windows x86_64 exe`` and
++``windows x86_64 msi``; Windows Sciter (32-bit) -> ``windows x86 exe``;
++macOS -> ``macos aarch64 dmg`` / ``macos x86_64 dmg``. Linux has no
++self-install. Every (platform, arch, format) and file name must be unique.
++Upload the installers and both outputs to B/releases/download/X.Y.Z/, then
++publish B/latest.json last.
++"""
+ import argparse
+ import base64
+ import binascii
+@@ -229,18 +281,22 @@ def command_verify(args):
+             fail(f"artifact sha256 mismatch for {file_name}")
+ 
+ 
+-def command_check_key(args):
+-    seed = decode_env(SEED_ENV, 32)
+-    configured_key = decode_env(PUBLIC_KEY_ENV, 32)
+-    derived_key = ed25519.Ed25519PrivateKey.from_private_bytes(seed).public_key()
+-    derived_key_bytes = derived_key.public_bytes(
+-        serialization.Encoding.Raw,
+-        serialization.PublicFormat.Raw,
+-    )
+-    if derived_key_bytes != configured_key:
+-        fail(f"{SEED_ENV} does not match {PUBLIC_KEY_ENV}")
++def embedded_branding_key(source):
++    """Key compiled in through hbb_common::branding (libs/hbb_common/src/branding.rs)."""
++    key = re.search(r'DEFAULT_UPDATE_PUBLIC_KEY\s*:\s*&str\s*=\s*"([^"]*)"', source)
++    if not key:
++        return None
++    key_id = re.search(r'DEFAULT_UPDATE_KEY_ID\s*:\s*&str\s*=\s*"([^"]*)"', source)
++    if not key_id or key_id.group(1) != KEY_ID:
++        fail(f"embedded update key id does not match {KEY_ID}")
++    try:
++        return base64.b64decode(key.group(1), validate=True)
++    except (ValueError, binascii.Error) as error:
++        fail(f"invalid embedded update public key: {error}")
+ 
+-    source = Path(args.rust_source).read_text(encoding="utf-8")
++
++def embedded_byte_array_key(source):
++    """Legacy form: TrustedUpdateKey { key_id: "...", public_key: [..] }."""
+     match = re.search(
+         rf'TrustedUpdateKey\s*\{{[^{{}}]*key_id:\s*"{KEY_ID}"[^{{}}]*public_key:\s*\[([^\]]+)\]',
+         source,
+@@ -249,11 +305,28 @@ def command_check_key(args):
+     if not match:
+         fail("failed to find embedded update public key")
+     try:
+-        embedded_key = bytes(
++        return bytes(
+             int(part) for part in match.group(1).split(",") if part.strip()
+         )
+     except ValueError as error:
+         fail(f"invalid embedded update public key: {error}")
++
++
++def command_check_key(args):
++    seed = decode_env(SEED_ENV, 32)
++    configured_key = decode_env(PUBLIC_KEY_ENV, 32)
++    derived_key = ed25519.Ed25519PrivateKey.from_private_bytes(seed).public_key()
++    derived_key_bytes = derived_key.public_bytes(
++        serialization.Encoding.Raw,
++        serialization.PublicFormat.Raw,
++    )
++    if derived_key_bytes != configured_key:
++        fail(f"{SEED_ENV} does not match {PUBLIC_KEY_ENV}")
++
++    source = Path(args.rust_source).read_text(encoding="utf-8")
++    embedded_key = embedded_branding_key(source)
++    if embedded_key is None:
++        embedded_key = embedded_byte_array_key(source)
+     if embedded_key != configured_key:
+         fail(f"embedded update public key does not match {PUBLIC_KEY_ENV}")
+ 
+@@ -282,7 +355,7 @@ def build_parser():
+     verify.set_defaults(func=command_verify)
+     check_key = commands.add_parser("check-key")
+     check_key.add_argument(
+-        "--rust-source", default="src/update_metadata.rs"
++        "--rust-source", default="libs/hbb_common/src/branding.rs"
+     )
+     check_key.set_defaults(func=command_check_key)
+     return parser
+diff --git a/res/update/test_generate_update_metadata.py b/res/update/test_generate_update_metadata.py
+index faf09137b..ba2e78cf2 100644
+--- a/res/update/test_generate_update_metadata.py
++++ b/res/update/test_generate_update_metadata.py
+@@ -222,8 +222,19 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+                     0,
+                 )
+         for release_base_url in (
+-            "http://updates.example.com/releases",
++            "ftp://updates.example.com/releases",
++            "file:///releases",
++            "updates.example.com/releases",
+             "https://user@updates.example.com/releases",
++            "http://user:pw@updates.example.com/releases",
++            "https://Updates.example.com/releases",
++            "HTTPS://updates.example.com/releases",
++            "http://updates.example.com:80/releases",
++            "https://updates.example.com:443/releases",
++            "https://updates.example.com/a//releases",
++            "https://updates.example.com/a/../releases",
++            "https://updates.example.com/rel%20eases",
++            "https://updates.example.com/releases#x",
+             "https://updates.example.com/releases/",
+             "https://updates.example.com/releases?channel=stable",
+             "https://updates.example.com/relea\nses",
+@@ -234,6 +245,90 @@ class GenerateUpdateMetadataTest(unittest.TestCase):
+                     0,
+                 )
+ 
++    def test_signs_and_verifies_own_http_release_tree(self):
++        # Layout served by the company server: B/releases/download/<X.Y.Z>/...
++        update_base = "http://vd.veesta.net:21114/updates"
++        release_base_url = f"{update_base}/releases/download"
++        exe = self.artifact("veestadesk-1.5.6-x86_64.exe", b"exe")
++        msi = self.artifact("veestadesk-1.5.6-x86_64.msi", b"msi")
++        sciter = self.artifact("veestadesk-1.5.6-x86-sciter.exe", b"sciter")
++        specs = [
++            ("windows", "x86_64", "exe", exe),
++            ("windows", "x86_64", "msi", msi),
++            ("windows", "x86", "exe", sciter),
++        ]
++        metadata = self.root / "veestadesk-update.json"
++        signature = self.root / "veestadesk-update.json.sig"
++        args = ["sign"]
++        for platform, arch, file_format, path in specs:
++            args.extend(["--artifact", platform, arch, file_format, str(path)])
++        args.extend(
++            [
++                "--version", "1.5.6",
++                "--release-id", "1.5.6",
++                "--package-id", "veestadesk",
++                "--release-base-url", release_base_url,
++                "--published-at", "2026-12-18T00:00:00Z",
++                "--metadata-out", str(metadata),
++                "--signature-out", str(signature),
++            ]
++        )
++        signed = self.run_script(*args, seed=self.seed)
++        self.assertEqual(signed.returncode, 0, signed.stderr)
++        data = json.loads(metadata.read_text(encoding="utf-8"))
++        self.assertEqual(
++            {item["url"] for item in data["artifacts"]},
++            {
++                f"{update_base}/releases/download/1.5.6/{path.name}"
++                for path in (exe, msi, sciter)
++            },
++        )
++        verified = self.run_script(
++            "verify",
++            "--metadata", str(metadata),
++            "--signature", str(signature),
++            "--artifact", str(exe),
++            "--artifact", str(msi),
++            "--artifact", str(sciter),
++            "--version", "1.5.6",
++            "--release-id", "1.5.6",
++            "--package-id", "veestadesk",
++            "--release-base-url", release_base_url,
++            public_key=self.public_key,
++        )
++        self.assertEqual(verified.returncode, 0, verified.stderr)
++
++    def test_checks_embedded_public_key_in_branding_source(self):
++        source = self.root / "branding.rs"
++        source.write_text(
++            'pub const DEFAULT_UPDATE_PUBLIC_KEY: &str = "'
++            + self.public_key
++            + '";\npub const DEFAULT_UPDATE_KEY_ID: &str = "2026-ed25519-main";\n',
++            encoding="utf-8",
++        )
++        result = self.run_script(
++            "check-key",
++            "--rust-source",
++            str(source),
++            seed=self.seed,
++            public_key=self.public_key,
++        )
++        self.assertEqual(result.returncode, 0, result.stderr)
++
++        other = base64.b64encode(b"x" * 32).decode("ascii")
++        source.write_text(
++            source.read_text(encoding="utf-8").replace(self.public_key, other),
++            encoding="utf-8",
++        )
++        result = self.run_script(
++            "check-key",
++            "--rust-source",
++            str(source),
++            seed=self.seed,
++            public_key=self.public_key,
++        )
++        self.assertNotEqual(result.returncode, 0)
++
+     def test_checks_embedded_public_key(self):
+         source = self.rust_source()
+         result = self.run_script(
+diff --git a/res/update/update_metadata_policy.py b/res/update/update_metadata_policy.py
+index 23c306a3d..1ba468bcd 100644
+--- a/res/update/update_metadata_policy.py
++++ b/res/update/update_metadata_policy.py
+@@ -8,6 +8,7 @@ RFC3339_TIMESTAMP = re.compile(
+     r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})"
+ )
+ ARTIFACT_FILE_NAME_PATTERN = re.compile(r"[A-Za-z0-9._-]+")
++URL_PATH_SEGMENT_PATTERN = re.compile(r"[A-Za-z0-9._~-]+")
+ 
+ 
+ def validate_release(release_id, version):
+@@ -84,14 +85,45 @@ def validate_release_base_url(value):
+         parsed.port
+     except ValueError as error:
+         raise ValueError(f"invalid release base URL: {value}") from error
++    # Plain HTTP is allowed: the client trusts nothing it downloads before the
++    # metadata signature (release key) and the installer size and SHA-256 have
++    # been verified. HTTPS is still preferred where the server offers it.
+     if (
+-        parsed.scheme != "https"
+-        or parsed.hostname is None
++        parsed.scheme not in ("http", "https")
++        or not parsed.hostname
+         or parsed.username is not None
+         or parsed.password is not None
++        or "@" in parsed.netloc
+     ):
+         raise ValueError(
+-            "release base URL must be HTTPS and must not contain credentials"
++            "release base URL must be HTTP(S) and must not contain credentials"
++        )
++    # The client compares release URLs as text against its canonical release
++    # base (src/common.rs, UpdateReleaseBase): lower-case scheme and host, no
++    # default port, plain path segments. Refuse other spellings here so a
++    # release is never signed with URLs that every client would reject.
++    default_port = {"http": 80, "https": 443}[parsed.scheme]
++    host = parsed.hostname
++    netloc = host if parsed.port is None else f"{host}:{parsed.port}"
++    if ":" in host:
++        netloc = f"[{host}]" if parsed.port is None else f"[{host}]:{parsed.port}"
++    segments = parsed.path.split("/")[1:] if parsed.path else []
++    if (
++        not value.startswith(f"{parsed.scheme}://")
++        or parsed.netloc != netloc
++        or parsed.port == default_port
++        or (parsed.path and not parsed.path.startswith("/"))
++        or "%" in value
++        or any(
++            not segment
++            or segment in {".", ".."}
++            or not URL_PATH_SEGMENT_PATTERN.fullmatch(segment)
++            for segment in segments
++        )
++    ):
++        raise ValueError(
++            "release base URL must be canonical (lower-case scheme and host, "
++            f"no default port, plain path segments): {value}"
+         )
+     return value
+ 
+diff --git a/src/common.rs b/src/common.rs
+index d752b0998..1071a6f9b 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -1086,38 +1086,235 @@ pub fn builtin_relay_server() -> String {
+     relay.to_owned()
+ }
+ 
+-/// GitHub repository (`owner`, `name`) whose signed releases the self-updater
+-/// accepts.
++/// Release tree the self-updater trusts, in canonical form (lower-case scheme
++/// and host, no default port, no trailing slash), e.g.
++/// `http://vd.veesta.net:21114/updates` or `https://github.com/owner/name`.
+ ///
+-/// It is supplied at build time as `VEESTADESK_UPDATE_GITHUB_REPO=owner/name`
+-/// and has no default: a build without it has no release source, so every
+-/// update path fails closed. In particular Veesta Desk never downloads or
+-/// installs binaries published by the upstream project.
+-pub(crate) fn update_release_repo() -> Option<(&'static str, &'static str)> {
+-    // Fixture for the URL-policy unit tests below; it is never contacted.
+-    #[cfg(test)]
+-    {
+-        Some(("veestadesk", "veestadesk"))
++/// Layout below the base (GitHub Releases use the same one):
++/// ```text
++/// <base>/latest.json                                {"url": "<base>/releases/tag/<X.Y.Z>"}
++/// <base>/releases/tag/<X.Y.Z>                       release page (only opened in a browser)
++/// <base>/releases/download/<X.Y.Z>/veestadesk-update.json      signed metadata
++/// <base>/releases/download/<X.Y.Z>/veestadesk-update.json.sig  its signature
++/// <base>/releases/download/<X.Y.Z>/<installer>      installers listed in the metadata
++/// ```
++///
++/// Every release URL the updater uses must lie exactly below this base: same
++/// scheme, host and port, no credentials, query or fragment.
++///
++/// Why plain `http` is tolerated: nothing fetched from the release tree is
++/// trusted before it has been verified locally. The metadata must carry a
++/// valid Ed25519 signature made with the compiled-in release key
++/// (`update_metadata::verify_update_metadata`) before any field of it is
++/// used, and an installer is only run after its size and SHA-256 matched the
++/// signed metadata. A network attacker can therefore withhold or delay
++/// updates (as with HTTPS), but cannot make the client install anything that
++/// the release key did not sign. HTTPS is still preferred where available.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub(crate) struct UpdateReleaseBase {
++    url: String,
++}
++
++impl UpdateReleaseBase {
++    /// Validate a base URL. Anything that is not a canonical `http`/`https`
++    /// URL without credentials, query, fragment or unusual path characters is
++    /// refused (`None`), which turns updates off instead of weakening checks.
++    pub(crate) fn parse(raw: &str) -> Option<Self> {
++        let raw = raw.trim_end_matches('/');
++        if raw.is_empty() || !is_plain_url_text(raw) || raw.contains('@') {
++            return None;
++        }
++        let parsed = url::Url::parse(raw).ok()?;
++        if !matches!(parsed.scheme(), "http" | "https")
++            || parsed.cannot_be_a_base()
++            || !parsed.username().is_empty()
++            || parsed.password().is_some()
++            || parsed.query().is_some()
++            || parsed.fragment().is_some()
++        {
++            return None;
++        }
++        let host = parsed.host_str().filter(|host| !host.is_empty())?;
++        let path = parsed.path().trim_end_matches('/');
++        if !path.is_empty() && !path.split('/').skip(1).all(is_plain_url_segment) {
++            return None;
++        }
++        let canonical = match parsed.port() {
++            Some(port) => format!("{}://{host}:{port}{path}", parsed.scheme()),
++            None => format!("{}://{host}{path}", parsed.scheme()),
++        };
++        // Refuse spellings the URL parser would normalise (upper-case host,
++        // default port, dot segments, ...): release URLs are compared as text.
++        (canonical == raw).then_some(Self { url: canonical })
+     }
+-    #[cfg(not(test))]
+-    {
+-        let (owner, repo) = option_env!("VEESTADESK_UPDATE_GITHUB_REPO")?.split_once('/')?;
++
++    /// The GitHub shorthand: `owner/name` means `https://github.com/owner/name`.
++    pub(crate) fn from_github_repo(repo: &str) -> Option<Self> {
++        let (owner, name) = repo.split_once('/')?;
+         let valid = |s: &str| {
+             !s.is_empty()
+                 && s.chars()
+                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+         };
+-        (valid(owner) && valid(repo)).then_some((owner, repo))
++        if !valid(owner) || !valid(name) {
++            return None;
++        }
++        Self::parse(&format!("https://github.com/{owner}/{name}"))
++    }
++
++    #[cfg(test)]
++    pub(crate) fn as_str(&self) -> &str {
++        &self.url
++    }
++
++    #[inline]
++    pub(crate) fn is_plain_http(&self) -> bool {
++        self.url.starts_with("http://")
++    }
++
++    /// `<base>/releases/download/<release_id>/`: the only place metadata,
++    /// signature and installers of that release are fetched from.
++    pub(crate) fn release_download_prefix(&self, release_id: &str) -> String {
++        format!("{}/releases/download/{release_id}/", self.url)
++    }
++
++    /// Path of `url` below the base (without the leading slash), if `url` is
++    /// exactly below it: same scheme, host and port, no credentials, query or
++    /// fragment, and no characters the URL parser would rewrite.
++    fn relative_path<'a>(&self, url: &'a str) -> Option<&'a str> {
++        if !is_plain_url_text(url) {
++            return None;
++        }
++        let rest = url.strip_prefix(self.url.as_str())?.strip_prefix('/')?;
++        // Defence in depth: the parsed URL must agree with the text check.
++        let parsed = url::Url::parse(url).ok()?;
++        let base = url::Url::parse(&self.url).ok()?;
++        if parsed.scheme() != base.scheme()
++            || parsed.host_str() != base.host_str()
++            || parsed.port() != base.port()
++            || !parsed.username().is_empty()
++            || parsed.password().is_some()
++            || parsed.query().is_some()
++            || parsed.fragment().is_some()
++            || parsed.path() != format!("{}/{rest}", base.path().trim_end_matches('/'))
++        {
++            return None;
++        }
++        Some(rest)
++    }
++
++    /// Release id of a release page URL `<base>/releases/tag/<id>[/]`.
++    pub(crate) fn release_id_from_tag_url(&self, update_url: &str) -> ResultType<String> {
++        let Some(rest) = self.relative_path(update_url) else {
++            bail!(
++                "Update URL is not below the release base {}: {}",
++                self.url,
++                update_url
++            );
++        };
++        let Some(release_id) = rest.strip_prefix("releases/tag/") else {
++            bail!(
++                "Update URL is not a Veesta Desk release tag URL: {}",
++                update_url
++            );
++        };
++        let release_id = release_id.strip_suffix('/').unwrap_or(release_id);
++        if !is_plain_release_id(release_id) {
++            bail!("Update URL has no valid release id: {}", update_url);
++        }
++        Ok(release_id.to_owned())
++    }
++
++    /// File name of a release download URL
++    /// `<base>/releases/download/<id>/<file>`, or `None` for anything else.
++    pub(crate) fn download_file_name<'a>(&self, url: &'a str) -> Option<&'a str> {
++        let rest = self
++            .relative_path(url)?
++            .strip_prefix("releases/download/")?;
++        let (release_id, file_name) = rest.split_once('/')?;
++        (is_plain_release_id(release_id) && is_plain_url_segment(file_name)).then_some(file_name)
+     }
+ }
+ 
+-/// True when this build has an update service: a version endpoint
+-/// (`VEESTADESK_UPDATE_URL`) and a release repository
+-/// (`VEESTADESK_UPDATE_GITHUB_REPO`). Without both no version check is made
+-/// and the update UI stays hidden.
++/// ASCII without whitespace, control characters or the characters the URL
++/// parser treats specially (`\`, `?`, `#`, `%`).
++fn is_plain_url_text(s: &str) -> bool {
++    s.bytes()
++        .all(|b| b.is_ascii_graphic() && !matches!(b, b'\\' | b'?' | b'#' | b'%'))
++}
++
++fn is_plain_url_segment(segment: &str) -> bool {
++    !segment.is_empty()
++        && segment != "."
++        && segment != ".."
++        && segment
++            .bytes()
++            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))
++}
++
++fn is_plain_release_id(release_id: &str) -> bool {
++    !release_id.is_empty()
++        && release_id != "."
++        && release_id != ".."
++        && release_id
++            .bytes()
++            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
++}
++
++/// Resolve the release base from the build configuration: the GitHub
++/// shorthand `VEESTADESK_UPDATE_GITHUB_REPO=owner/name` wins (a malformed
++/// value turns updates off rather than falling back), else
++/// `VEESTADESK_UPDATE_BASE_URL` (`hbb_common::branding::update_base_url()`),
++/// else there is no release source and every update path fails closed.
++/// Veesta Desk never downloads or installs binaries published by upstream.
++fn configured_update_release_base(
++    github_repo: Option<&str>,
++    base_url: &str,
++) -> Option<UpdateReleaseBase> {
++    match github_repo.map(str::trim).filter(|repo| !repo.is_empty()) {
++        Some(repo) => UpdateReleaseBase::from_github_repo(repo),
++        None if base_url.is_empty() => None,
++        None => UpdateReleaseBase::parse(base_url),
++    }
++}
++
++/// The single source of truth for where client updates come from; see
++/// [`UpdateReleaseBase`] for the layout and the trust model.
++pub(crate) fn update_release_base() -> Option<UpdateReleaseBase> {
++    // Fixture for the URL-policy unit tests; it is never contacted.
++    #[cfg(test)]
++    {
++        configured_update_release_base(Some(TEST_UPDATE_GITHUB_REPO), "")
++    }
++    #[cfg(not(test))]
++    {
++        static BASE: std::sync::OnceLock<Option<UpdateReleaseBase>> = std::sync::OnceLock::new();
++        BASE.get_or_init(|| {
++            let base = configured_update_release_base(
++                option_env!("VEESTADESK_UPDATE_GITHUB_REPO"),
++                hbb_common::branding::update_base_url(),
++            );
++            if base.is_none() && !hbb_common::branding::update_base_url().is_empty() {
++                log::warn!("The configured update release base is invalid; updates are off");
++            }
++            base
++        })
++        .clone()
++    }
++}
++
++#[cfg(test)]
++pub(crate) const TEST_UPDATE_GITHUB_REPO: &str = "veestadesk/veestadesk";
++
++/// True when this build has an update service: a valid release base and a
++/// version-check URL (`hbb_common::branding::update_check_url()`), and this is
++/// not a custom client. Otherwise no version check is made and the update UI
++/// stays hidden.
+ #[inline]
+ pub fn is_update_check_available() -> bool {
+-    hbb_common::branding::has_update_url() && update_release_repo().is_some() && !is_custom_client()
++    update_release_base().is_some()
++        && !hbb_common::branding::update_check_url().is_empty()
++        && !is_custom_client()
+ }
+ 
+ pub fn check_software_update() {
+@@ -1130,67 +1327,13 @@ pub fn check_software_update() {
+     }
+ }
+ 
++/// Release id of a release page URL below the configured release base.
++#[cfg(test)]
+ pub(crate) fn release_id_from_update_url(update_url: &str) -> ResultType<String> {
+-    let url = url::Url::parse(update_url)?;
+-    if url.scheme() != "https" || url.host_str() != Some("github.com") {
+-        bail!(
+-            "Update URL is not a GitHub HTTPS release URL: {}",
+-            update_url
+-        );
+-    }
+-    if url_has_explicit_port(update_url)
+-        || url.port().is_some()
+-        || !url.username().is_empty()
+-        || url.password().is_some()
+-    {
+-        bail!(
+-            "Update URL must not contain credentials or an explicit port: {}",
+-            update_url
+-        );
+-    }
+-    if url.query().is_some() || url.fragment().is_some() {
+-        bail!(
+-            "Update URL must not contain query or fragment: {}",
+-            update_url
+-        );
+-    }
+-
+-    let Some(segments) = url.path_segments() else {
+-        bail!("Update URL has no path: {}", update_url);
+-    };
+-    let segments = segments.collect::<Vec<_>>();
+-    let Some((owner, repo)) = update_release_repo() else {
+-        bail!("No release repository is configured for this build");
++    let Some(base) = update_release_base() else {
++        bail!("No update release base is configured for this build");
+     };
+-    let release_id = match segments.as_slice() {
+-        [o, r, "releases", "tag", release_id] if *o == owner && *r == repo => *release_id,
+-        [o, r, "releases", "tag", release_id, ""] if *o == owner && *r == repo => *release_id,
+-        _ => bail!(
+-            "Update URL is not a Veesta Desk release tag URL: {}",
+-            update_url
+-        ),
+-    };
+-    if release_id.is_empty()
+-        || release_id == "."
+-        || release_id == ".."
+-        || release_id.contains([' ', '/', '\\', '?', '#'])
+-        || release_id.contains('%')
+-    {
+-        bail!("Update URL has no release id: {}", update_url);
+-    }
+-    Ok(release_id.to_owned())
+-}
+-
+-pub(crate) fn url_has_explicit_port(raw_url: &str) -> bool {
+-    let Some((_, rest)) = raw_url.split_once("://") else {
+-        return false;
+-    };
+-    let authority = rest
+-        .split(|c| matches!(c, '/' | '?' | '#'))
+-        .next()
+-        .unwrap_or_default();
+-    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+-    host_port.rsplit_once(':').is_some()
++    base.release_id_from_tag_url(update_url)
+ }
+ 
+ pub(crate) fn display_version_from_release_id(release_id: &str) -> ResultType<String> {
+@@ -1216,31 +1359,72 @@ fn clear_software_update_url() {
+     *update_url = String::new();
+ }
+ 
+-fn process_software_update_check_response(bytes: Bytes) -> ResultType<()> {
+-    let resp: hbb_common::VersionCheckResponse = serde_json::from_slice(&bytes)?;
++/// Upper bound for the version-check response (`{"url": "..."}`).
++const UPDATE_CHECK_RESPONSE_MAX_BYTES: usize = 64 * 1024;
++const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
++
++/// Release page URL offered as an update, or `None` when the response names
++/// no newer version. Errors when the response is malformed or points outside
++/// the release base.
++fn newer_release_url_from_check_response(
++    bytes: &[u8],
++    base: &UpdateReleaseBase,
++    current_version: &str,
++) -> ResultType<Option<String>> {
++    let resp: hbb_common::VersionCheckResponse = serde_json::from_slice(bytes)?;
+     let response_url = resp.url;
+-    let release_id = release_id_from_update_url(&response_url)?;
++    let release_id = base.release_id_from_tag_url(&response_url)?;
+     let latest_release_version = display_version_from_release_id(&release_id)?;
++    if get_version_number(&latest_release_version) > get_version_number(current_version) {
++        Ok(Some(response_url))
++    } else {
++        Ok(None)
++    }
++}
+ 
+-    if get_version_number(&latest_release_version) > get_version_number(crate::VERSION) {
+-        #[cfg(feature = "flutter")]
+-        {
+-            let mut m = HashMap::new();
+-            m.insert("name", "check_software_update_finish");
+-            m.insert("url", &response_url);
+-            if let Ok(data) = serde_json::to_string(&m) {
+-                let _ = crate::flutter::push_global_event(crate::flutter::APP_TYPE_MAIN, data);
++fn process_software_update_check_response(bytes: &[u8]) -> ResultType<()> {
++    let Some(base) = update_release_base() else {
++        bail!("No update release base is configured for this build");
++    };
++    match newer_release_url_from_check_response(bytes, &base, crate::VERSION)? {
++        Some(response_url) => {
++            #[cfg(feature = "flutter")]
++            {
++                let mut m = HashMap::new();
++                m.insert("name", "check_software_update_finish");
++                m.insert("url", &response_url);
++                if let Ok(data) = serde_json::to_string(&m) {
++                    let _ = crate::flutter::push_global_event(crate::flutter::APP_TYPE_MAIN, data);
++                }
+             }
++            *SOFTWARE_UPDATE_URL.lock().unwrap() = response_url;
+         }
+-        *SOFTWARE_UPDATE_URL.lock().unwrap() = response_url;
+-    } else {
+-        clear_software_update_url();
++        None => clear_software_update_url(),
+     }
+     Ok(())
+ }
+ 
+-// No need to check `danger_accept_invalid_cert` for now.
+-// Because the url is always the build-time `VEESTADESK_UPDATE_URL`.
++async fn read_update_check_response(mut response: reqwest::Response) -> ResultType<Vec<u8>> {
++    if response
++        .content_length()
++        .is_some_and(|len| len > UPDATE_CHECK_RESPONSE_MAX_BYTES as u64)
++    {
++        bail!("Software update check response is too large");
++    }
++    let mut body = Vec::new();
++    while let Some(chunk) = response.chunk().await? {
++        if body.len() + chunk.len() > UPDATE_CHECK_RESPONSE_MAX_BYTES {
++            bail!("Software update check response is too large");
++        }
++        body.extend_from_slice(&chunk);
++    }
++    Ok(body)
++}
++
++// The version check is a plain GET of `branding::update_check_url()`
++// (by default `<release base>/latest.json`); no device information is sent.
++// No need to check `danger_accept_invalid_cert`: the URL is fixed at build
++// time, and the answer is only used after it matched the release base.
+ #[tokio::main(flavor = "current_thread")]
+ pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
+     if !is_update_check_available() {
+@@ -1249,30 +1433,29 @@ pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
+         clear_software_update_url();
+         return Ok(());
+     }
+-    let (request, url) =
+-        hbb_common::version_check_request(hbb_common::VER_TYPE_VEESTADESK_CLIENT.to_string());
++    let url = hbb_common::branding::update_check_url();
+     let proxy_conf = Config::get_socks();
+     let tls_url = get_url_for_tls(&url, &proxy_conf);
+     let tls_type = get_cached_tls_type(tls_url);
+     let is_tls_not_cached = tls_type.is_none();
+     let tls_type = tls_type.unwrap_or(TlsType::Rustls);
+     let client = create_http_client_async(tls_type, false);
+-    let latest_release_response: ResultType<_> = match client.post(&url).json(&request).send().await
+-    {
+-        Ok(resp) => Ok((tls_type, resp)),
+-        Err(err) => {
+-            if is_tls_not_cached && err.is_request() {
+-                let tls_type = TlsType::NativeTls;
+-                let client = create_http_client_async(tls_type, false);
+-                match client.post(&url).json(&request).send().await {
+-                    Ok(resp) => Ok((tls_type, resp)),
+-                    Err(err) => Err(err.into()),
++    let latest_release_response: ResultType<_> =
++        match client.get(&url).timeout(UPDATE_CHECK_TIMEOUT).send().await {
++            Ok(resp) => Ok((tls_type, resp)),
++            Err(err) => {
++                if is_tls_not_cached && err.is_request() {
++                    let tls_type = TlsType::NativeTls;
++                    let client = create_http_client_async(tls_type, false);
++                    match client.get(&url).timeout(UPDATE_CHECK_TIMEOUT).send().await {
++                        Ok(resp) => Ok((tls_type, resp)),
++                        Err(err) => Err(err.into()),
++                    }
++                } else {
++                    Err(err.into())
+                 }
+-            } else {
+-                Err(err.into())
+             }
+-        }
+-    };
++        };
+     let response_bytes = match latest_release_response {
+         Ok((used_tls_type, response)) => {
+             upsert_tls_cache(tls_url, used_tls_type, false);
+@@ -1282,12 +1465,12 @@ pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
+                     "Software update check failed with HTTP status: {status}"
+                 ))
+             } else {
+-                response.bytes().await.map_err(|err| err.into())
++                read_update_check_response(response).await
+             }
+         }
+         Err(err) => Err(err),
+     };
+-    let result = response_bytes.and_then(process_software_update_check_response);
++    let result = response_bytes.and_then(|bytes| process_software_update_check_response(&bytes));
+     if result.is_err() {
+         clear_software_update_url();
+     }
+@@ -3250,14 +3433,233 @@ mod tests {
+             "https://github.com/veestadesk/veestadesk/releases/tag/v1.4.6/extra",
+             "https://github.com/veestadesk/veestadesk/releases/tag/v1%2F4%2F6",
+             "https://github.com/veestadesk/veestadesk/releases/tag/%2e%2e",
++            "https://github.com/veestadesk/veestadesk/releases/tag/",
++            "https://github.com/veestadesk/veestadesk/releases/tag/..",
++            "https://github.com/veestadesk/veestadesk/releases/tag/v1.4.6\n",
++            "https://github.com/veestadesk/veestadesk/releases/tag/v1\\4",
++            "https://GITHUB.com/veestadesk/veestadesk/releases/tag/v1.4.6",
+         ] {
+-            assert!(release_id_from_update_url(update_url).is_err());
++            assert!(
++                release_id_from_update_url(update_url).is_err(),
++                "{update_url:?}"
++            );
+         }
+         for release_id in ["v1.4.6-rc1", "nightly", "v9223372036854775807.1.1"] {
+             assert!(display_version_from_release_id(release_id).is_err());
+         }
+     }
+ 
++    const OWN_BASE: &str = "http://vd.veesta.net:21114/updates";
++
++    fn own_base() -> UpdateReleaseBase {
++        UpdateReleaseBase::parse(OWN_BASE).expect("valid release base")
++    }
++
++    #[test]
++    fn update_release_base_accepts_http_and_https_with_explicit_port() {
++        for raw in [
++            OWN_BASE,
++            "http://vd.veesta.net:21114/updates/",
++            "https://vd.veesta.net/updates",
++            "https://vd.veesta.net:8443",
++            "http://2.144.25.25:21114/up-dates/v_1",
++            "https://github.com/veestadesk/veestadesk",
++        ] {
++            let base = UpdateReleaseBase::parse(raw).unwrap_or_else(|| panic!("{raw}"));
++            assert_eq!(base.as_str(), raw.trim_end_matches('/'));
++        }
++        assert!(own_base().is_plain_http());
++        assert!(!UpdateReleaseBase::parse("https://vd.veesta.net/updates")
++            .unwrap()
++            .is_plain_http());
++        assert_eq!(
++            own_base().release_download_prefix("1.5.6"),
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/"
++        );
++    }
++
++    #[test]
++    fn update_release_base_rejects_malformed_values() {
++        for raw in [
++            "",
++            "/",
++            "vd.veesta.net/updates",
++            "ftp://vd.veesta.net/updates",
++            "file:///updates",
++            "http://user@vd.veesta.net/updates",
++            "http://user:pw@vd.veesta.net/updates",
++            "http://vd.veesta.net/updates?channel=stable",
++            "http://vd.veesta.net/updates#x",
++            "http://vd.veesta.net/up dates",
++            "http://vd.veesta.net/up%20dates",
++            "http://vd.veesta.net/a//b",
++            "http://vd.veesta.net/a/../b",
++            "http://vd.veesta.net\\updates",
++            "http://VD.veesta.net/updates",
++            "HTTP://vd.veesta.net/updates",
++            "http://vd.veesta.net:80/updates",
++            "https://vd.veesta.net:443/updates",
++            "http://vd.veesta.net:99999/updates",
++            "http://vd.veesta.net/updates\n",
++            "http:///updates",
++            "mailto:updates@veesta.com",
++        ] {
++            assert!(UpdateReleaseBase::parse(raw).is_none(), "{raw:?}");
++        }
++    }
++
++    #[test]
++    fn update_release_base_resolution_prefers_github_shorthand() {
++        assert_eq!(
++            configured_update_release_base(Some("veestadesk/veestadesk"), OWN_BASE)
++                .unwrap()
++                .as_str(),
++            "https://github.com/veestadesk/veestadesk"
++        );
++        assert_eq!(
++            configured_update_release_base(None, OWN_BASE).unwrap(),
++            own_base()
++        );
++        assert_eq!(
++            configured_update_release_base(Some(""), OWN_BASE).unwrap(),
++            own_base()
++        );
++        assert!(configured_update_release_base(None, "").is_none());
++        // A malformed shorthand or base turns updates off; it never falls back.
++        for repo in ["veestadesk", "a/b/c", "a b/c", "/c", "a/", "a/b?x"] {
++            assert!(
++                configured_update_release_base(Some(repo), OWN_BASE).is_none(),
++                "{repo}"
++            );
++        }
++        assert!(configured_update_release_base(None, "ftp://vd.veesta.net").is_none());
++        assert_eq!(
++            update_release_base(),
++            UpdateReleaseBase::from_github_repo(TEST_UPDATE_GITHUB_REPO)
++        );
++    }
++
++    #[test]
++    fn own_release_base_accepts_its_release_urls() {
++        let base = own_base();
++        let tag = "http://vd.veesta.net:21114/updates/releases/tag/1.5.6";
++        assert_eq!(base.release_id_from_tag_url(tag).unwrap(), "1.5.6");
++        assert_eq!(
++            base.release_id_from_tag_url(&format!("{tag}/")).unwrap(),
++            "1.5.6"
++        );
++        assert_eq!(
++            base.download_file_name(
++                "http://vd.veesta.net:21114/updates/releases/download/1.5.6/veestadesk-1.5.6-x86_64.exe"
++            ),
++            Some("veestadesk-1.5.6-x86_64.exe")
++        );
++        assert_eq!(
++            base.download_file_name(
++                "http://vd.veesta.net:21114/updates/releases/download/1.5.6/veestadesk-update.json.sig"
++            ),
++            Some("veestadesk-update.json.sig")
++        );
++    }
++
++    #[test]
++    fn own_release_base_rejects_urls_outside_the_base() {
++        let base = own_base();
++        for url in [
++            // same host, different port / no port
++            "http://vd.veesta.net:21115/updates/releases/tag/1.5.6",
++            "http://vd.veesta.net/updates/releases/tag/1.5.6",
++            // different scheme
++            "https://vd.veesta.net:21114/updates/releases/tag/1.5.6",
++            // different host
++            "http://evil.example:21114/updates/releases/tag/1.5.6",
++            "http://vd.veesta.net.evil.example:21114/updates/releases/tag/1.5.6",
++            "http://2.144.25.25:21114/updates/releases/tag/1.5.6",
++            // path outside the base
++            "http://vd.veesta.net:21114/releases/tag/1.5.6",
++            "http://vd.veesta.net:21114/updates2/releases/tag/1.5.6",
++            "http://vd.veesta.net:21114/other/updates/releases/tag/1.5.6",
++            "http://vd.veesta.net:21114/updates/../releases/tag/1.5.6",
++            "http://vd.veesta.net:21114/updates/x/../releases/tag/1.5.6",
++            "http://vd.veesta.net:21114/updates/releases/tag/1.5.6/extra",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/x.exe",
++            // credentials, query, fragment
++            "http://user@vd.veesta.net:21114/updates/releases/tag/1.5.6",
++            "http://user:pw@vd.veesta.net:21114/updates/releases/tag/1.5.6",
++            "http://vd.veesta.net:21114/updates/releases/tag/1.5.6?x=1",
++            "http://vd.veesta.net:21114/updates/releases/tag/1.5.6#x",
++            "http://vd.veesta.net:21114/updates/releases/tag/1.5.6/?x=1",
++            // encoded or odd release ids
++            "http://vd.veesta.net:21114/updates/releases/tag/1%2E5%2E6",
++            "http://vd.veesta.net:21114/updates/releases/tag/..",
++            "http://vd.veesta.net:21114/updates/releases/tag/1.5.6\t",
++            "not a url",
++        ] {
++            assert!(base.release_id_from_tag_url(url).is_err(), "{url:?}");
++        }
++        for url in [
++            "http://vd.veesta.net:21115/updates/releases/download/1.5.6/v.exe",
++            "https://vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe",
++            "http://evil.example:21114/updates/releases/download/1.5.6/v.exe",
++            "http://vd.veesta.net:21114/releases/download/1.5.6/v.exe",
++            "http://user@vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe?x=1",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe#x",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/a/v.exe",
++            "http://vd.veesta.net:21114/updates/releases/download/../v.exe",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/..",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/C:v.exe",
++            "http://vd.veesta.net:21114/updates/releases/tag/1.5.6",
++        ] {
++            assert!(base.download_file_name(url).is_none(), "{url:?}");
++        }
++    }
++
++    #[test]
++    fn version_check_response_must_point_to_a_newer_release_below_the_base() {
++        let base = own_base();
++        let response = |url: &str| serde_json::to_vec(&json!({ "url": url })).unwrap();
++        let newer = "http://vd.veesta.net:21114/updates/releases/tag/1.5.6";
++        assert_eq!(
++            newer_release_url_from_check_response(&response(newer), &base, "1.5.5").unwrap(),
++            Some(newer.to_owned())
++        );
++        // Not greater than the running version: no update.
++        for current in ["1.5.6", "1.5.7", "2.0.0"] {
++            assert_eq!(
++                newer_release_url_from_check_response(&response(newer), &base, current).unwrap(),
++                None,
++                "{current}"
++            );
++        }
++        // Outside the base, malformed, or not a stable version: rejected.
++        for url in [
++            "https://vd.veesta.net:21114/updates/releases/tag/1.5.6",
++            "http://vd.veesta.net:21115/updates/releases/tag/1.5.6",
++            "http://evil.example:21114/updates/releases/tag/1.5.6",
++            "https://github.com/veestadesk/veestadesk/releases/tag/1.5.6",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe",
++            "http://vd.veesta.net:21114/updates/releases/tag/1.5.6-rc1",
++            "",
++        ] {
++            assert!(
++                newer_release_url_from_check_response(&response(url), &base, "1.5.5").is_err(),
++                "{url:?}"
++            );
++        }
++        assert!(newer_release_url_from_check_response(b"not json", &base, "1.5.5").is_err());
++        assert!(newer_release_url_from_check_response(b"{}", &base, "1.5.5").is_err());
++        // The GitHub shorthand base keeps working.
++        let github = UpdateReleaseBase::from_github_repo("owner/name").unwrap();
++        let github_url = "https://github.com/owner/name/releases/tag/v1.5.6";
++        assert_eq!(
++            newer_release_url_from_check_response(&response(github_url), &github, "1.5.5").unwrap(),
++            Some(github_url.to_owned())
++        );
++        assert!(newer_release_url_from_check_response(&response(newer), &github, "1.5.5").is_err());
++    }
++
+     #[test]
+     fn a_cursor_content_id_fits_a_web_client_number() {
+         const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+diff --git a/src/hbbs_http.rs b/src/hbbs_http.rs
+index e33c811d4..88bfbb988 100644
+--- a/src/hbbs_http.rs
++++ b/src/hbbs_http.rs
+@@ -9,8 +9,8 @@ mod http_client;
+ pub mod record_upload;
+ pub mod sync;
+ pub use http_client::{
+-    create_http_client_async, create_http_client_async_with_url_strict,
+-    create_http_client_with_url, create_http_client_with_url_strict, get_url_for_tls,
++    create_http_client_async, create_http_client_async_for_update_download,
++    create_http_client_for_update_download, create_http_client_with_url, get_url_for_tls,
+ };
+ 
+ #[derive(Debug)]
+diff --git a/src/hbbs_http/downloader.rs b/src/hbbs_http/downloader.rs
+index 7cb4bcdb6..cae9fb49e 100644
+--- a/src/hbbs_http/downloader.rs
++++ b/src/hbbs_http/downloader.rs
+@@ -1,4 +1,4 @@
+-use super::create_http_client_async_with_url_strict;
++use super::create_http_client_async_for_update_download;
+ use hbb_common::{
+     bail,
+     lazy_static::lazy_static,
+@@ -197,7 +197,7 @@ async fn do_download(
+     request: DownloadRequest,
+     mut rx_cancel: UnboundedReceiver<()>,
+ ) -> ResultType<bool> {
+-    let client = create_http_client_async_with_url_strict(&request.url).await?;
++    let client = create_http_client_async_for_update_download(&request.url).await?;
+ 
+     let mut is_all_downloaded = false;
+     let mut downloaded_size = 0_u64;
+diff --git a/src/hbbs_http/http_client.rs b/src/hbbs_http/http_client.rs
+index 4e3405492..e7f9b684a 100644
+--- a/src/hbbs_http/http_client.rs
++++ b/src/hbbs_http/http_client.rs
+@@ -139,11 +139,49 @@ pub fn create_http_client_with_url(url: &str) -> SyncClient {
+     )
+ }
+ 
++/// Is `url` a plain-HTTP download that the updater may fetch? Only when the
++/// configured update release base itself is `http://` and `url` is a release
++/// download below it (`<base>/releases/download/<id>/<file>`). Such downloads
++/// are never trusted as fetched: the update metadata must carry a valid
++/// signature by the compiled-in release key, and installers must match the
++/// size and SHA-256 from that signed metadata before they are run (see
++/// `crate::common::UpdateReleaseBase`).
++fn is_plain_http_update_download(url: &str) -> ResultType<bool> {
++    let parsed_url = url::Url::parse(url)?;
++    Ok(parsed_url.scheme() == "http"
++        && crate::common::update_release_base()
++            .is_some_and(|base| base.is_plain_http() && base.download_file_name(url).is_some()))
++}
++
++/// Client for update downloads (signed metadata, its signature and
++/// installers): the strict client for HTTPS URLs; plain HTTP only for
++/// downloads below an `http://` release base (see
++/// [`is_plain_http_update_download`]).
++pub fn create_http_client_for_update_download(url: &str) -> ResultType<SyncClient> {
++    if is_plain_http_update_download(url)? {
++        return Ok(create_http_client_with_url_strict_(url));
++    }
++    create_http_client_with_url_strict(url)
++}
++
++/// Async variant of [`create_http_client_for_update_download`].
++pub async fn create_http_client_async_for_update_download(url: &str) -> ResultType<AsyncClient> {
++    if is_plain_http_update_download(url)? {
++        return Ok(create_http_client_async_with_url_strict_(url).await);
++    }
++    create_http_client_async_with_url_strict(url).await
++}
++
+ pub fn create_http_client_with_url_strict(url: &str) -> ResultType<SyncClient> {
+     let parsed_url = url::Url::parse(url)?;
+     if parsed_url.scheme() != "https" {
+         bail!("Strict HTTP client requires HTTPS: {}", url);
+     }
++    Ok(create_http_client_with_url_strict_(url))
++}
++
++/// The strict client without the scheme check: no certificate exceptions.
++fn create_http_client_with_url_strict_(url: &str) -> SyncClient {
+     let proxy_conf = Config::get_socks();
+     let tls_url = get_url_for_tls(url, &proxy_conf);
+     let cached_tls_type = get_cached_tls_type(tls_url);
+@@ -155,14 +193,14 @@ pub fn create_http_client_with_url_strict(url: &str) -> ResultType<SyncClient> {
+     } else {
+         TlsType::Rustls
+     };
+-    Ok(create_http_client_with_url_(
++    create_http_client_with_url_(
+         url,
+         tls_url,
+         tls_type,
+         can_reuse_cached_probe,
+         Some(false),
+         Some(false),
+-    ))
++    )
+ }
+ 
+ fn create_http_client_with_url_(
+@@ -280,6 +318,11 @@ pub async fn create_http_client_async_with_url_strict(url: &str) -> ResultType<A
+     if parsed_url.scheme() != "https" {
+         bail!("Strict HTTP client requires HTTPS: {}", url);
+     }
++    Ok(create_http_client_async_with_url_strict_(url).await)
++}
++
++/// The strict async client without the scheme check: no certificate exceptions.
++async fn create_http_client_async_with_url_strict_(url: &str) -> AsyncClient {
+     let proxy_conf = Config::get_socks();
+     let tls_url = get_url_for_tls(url, &proxy_conf);
+     let cached_tls_type = get_cached_tls_type(tls_url);
+@@ -291,7 +334,7 @@ pub async fn create_http_client_async_with_url_strict(url: &str) -> ResultType<A
+     } else {
+         TlsType::Rustls
+     };
+-    Ok(create_http_client_async_with_url_(
++    create_http_client_async_with_url_(
+         url,
+         tls_url,
+         tls_type,
+@@ -299,7 +342,7 @@ pub async fn create_http_client_async_with_url_strict(url: &str) -> ResultType<A
+         Some(false),
+         Some(false),
+     )
+-    .await)
++    .await
+ }
+ 
+ #[async_recursion]
+diff --git a/src/ui/index.tis b/src/ui/index.tis
+index 0eb59acc5..0e6c8183c 100644
+--- a/src/ui/index.tis
++++ b/src/ui/index.tis
+@@ -780,27 +780,6 @@ class InstallMe: Reactor.Component {
+     }
+ }
+ 
+-function download(from, to, args..) {
+-    var rqp = { type:#get, url: from, toFile: to };
+-    var fn = 0;
+-    var on = 0;
+-    for( var p in args ) {
+-        if( p instanceof Function ) {
+-            switch(++fn) {
+-                case 1: rqp.success = p; break;
+-                case 2: rqp.error = p; break;
+-                case 3: rqp.progress = p; break;
+-            }
+-        } else if( p instanceof Object ) {
+-            switch(++on) {
+-                case 1: rqp.params = p; break;
+-                case 2: rqp.headers = p; break;
+-            }
+-        }  
+-    }
+-    view.request(rqp);
+-}
+-
+ // current running version is higher than installed
+ class UpgradeMe: Reactor.Component {
+     function render() {
+@@ -830,33 +809,11 @@ class UpdateMe: Reactor.Component {
+         </div>;
+     }
+ 
++    // The legacy UI never downloads or runs an installer itself: it opens the
++    // download page. Self-update runs in the updater (src/updater.rs), which
++    // verifies the signed metadata and the installer's size and SHA-256.
+     event click $(#install-me) {
+         handler.open_url(handler.get_product_url("download"));
+-        return;
+-        if (!is_win) {
+-            handler.open_url(handler.get_product_url("website"));
+-            return;
+-        }
+-        var url = software_update_url + '.' + handler.get_software_ext();
+-        var path = handler.get_software_store_path();
+-        var onsuccess = function(md5) {
+-            $(#download-percent).content(translate("Installing ..."));
+-            handler.update_me(path);
+-        };
+-        var onerror = function(err) {
+-            msgbox("custom-error", "Download Error", "Failed to download"); 
+-        };
+-        var onprogress = function(loaded, total) {
+-            if (!total) total = 5 * 1024 * 1024;
+-            var el = $(#download-percent);
+-            el.style.set{display: "block"};
+-            el.content("Downloading %" + (loaded * 100 / total));
+-        };
+-        stdout.println("Downloading " + url + " to " + path);
+-        download(
+-            url,
+-            self.url(path),
+-            onsuccess, onerror, onprogress);
+     }
+ }
+ 
+diff --git a/src/update_metadata.rs b/src/update_metadata.rs
+index f2375f4a6..bfe3c8946 100644
+--- a/src/update_metadata.rs
++++ b/src/update_metadata.rs
+@@ -30,35 +30,35 @@ const SIGNATURE_ALGORITHM: &str = "ed25519";
+ // Keys trusted to sign update metadata.
+ //
+ // The upstream project's release key is deliberately NOT trusted: Veesta Desk
+-// must never install upstream-signed binaries. The list is empty unless the
+-// build supplies the Veesta Desk release key:
+-//   VEESTADESK_UPDATE_PUBLIC_KEY  base64 of the 32-byte Ed25519 public key
+-//   VEESTADESK_UPDATE_KEY_ID      key id written into the signature sidecar
+-// With an empty list every signature check fails, i.e. self-update is off.
++// must never install upstream-signed binaries. The one trusted key is the
++// Veesta Desk release key from `hbb_common::branding`:
++//   UPDATE_PUBLIC_KEY  base64 of the 32-byte Ed25519 public key
++//                      (build-time override: VEESTADESK_UPDATE_PUBLIC_KEY)
++//   UPDATE_KEY_ID      key id written into the signature sidecar
++//                      (build-time override: VEESTADESK_UPDATE_KEY_ID)
++// An empty or malformed key or key id leaves the list empty; then every
++// signature check fails, i.e. self-update is off (fail closed).
+ lazy_static::lazy_static! {
+     static ref TRUSTED_UPDATE_KEYS: Vec<TrustedUpdateKey> = load_trusted_update_keys(
+-        option_env!("VEESTADESK_UPDATE_KEY_ID"),
+-        option_env!("VEESTADESK_UPDATE_PUBLIC_KEY"),
++        hbb_common::branding::UPDATE_KEY_ID,
++        hbb_common::branding::UPDATE_PUBLIC_KEY,
+     );
+ }
+ 
+ fn load_trusted_update_keys(
+-    key_id: Option<&'static str>,
+-    public_key_b64: Option<&'static str>,
++    key_id: &'static str,
++    public_key_b64: &'static str,
+ ) -> Vec<TrustedUpdateKey> {
+-    use hbb_common::base64::{engine::general_purpose::STANDARD, Engine as _};
+-    let (Some(key_id), Some(public_key_b64)) = (key_id, public_key_b64) else {
++    let key_id = key_id.trim();
++    if key_id.is_empty() {
+         return Vec::new();
+-    };
++    }
+     let Ok(bytes) = STANDARD.decode(public_key_b64.trim()) else {
+         return Vec::new();
+     };
+     let Ok(public_key) = <[u8; 32]>::try_from(bytes.as_slice()) else {
+         return Vec::new();
+     };
+-    if key_id.trim().is_empty() {
+-        return Vec::new();
+-    }
+     vec![TrustedUpdateKey {
+         key_id,
+         algorithm: SIGNATURE_ALGORITHM,
+@@ -123,7 +123,7 @@ pub(crate) struct UpdateMetadataRequirements<'a> {
+ pub(crate) struct VerifiedUpdateArtifact {
+     pub version: String,
+     pub url: String,
+-    #[cfg(target_os = "macos")]
++    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+     pub file_name: String,
+     pub size: u64,
+     pub sha256: String,
+@@ -168,7 +168,6 @@ fn verify_update_metadata_with_options(
+     Ok(VerifiedUpdateArtifact {
+         version: metadata.version.clone(),
+         url: artifact.url.clone(),
+-        #[cfg(target_os = "macos")]
+         file_name: artifact.file_name.clone(),
+         size: artifact.size,
+         sha256: artifact.sha256.clone(),
+@@ -295,7 +294,6 @@ fn select_artifact<'a>(
+     Ok(artifact)
+ }
+ 
+-#[cfg(target_os = "macos")]
+ #[cfg(test)]
+ #[path = "update_metadata_tests.rs"]
+ mod tests;
+diff --git a/src/update_metadata_tests.rs b/src/update_metadata_tests.rs
+index 9860fdf37..6e38621bb 100644
+--- a/src/update_metadata_tests.rs
++++ b/src/update_metadata_tests.rs
+@@ -172,37 +172,156 @@ fn rejects_artifact_file_name_path_components() {
+     }
+ }
+ 
+-#[test]
+-fn verifies_metadata_generated_by_python_release_script_fixture() {
+-    const PYTHON_KEY_ID: &str = "python-test-ed25519-main";
+-    let metadata = br#"{"schema_version":1,"app":"veestadesk","package_id":"veestadesk","version":"1.4.6","release_id":"v1.4.6","published_at":"2026-05-14T00:00:00Z","signature_key_id":"python-test-ed25519-main","artifacts":[{"platform":"windows","arch":"x86_64","format":"exe","url":"https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/veestadesk-1.4.6-x86_64.exe","file_name":"veestadesk-1.4.6-x86_64.exe","size":8,"sha256":"304ca1638c5effa6832e0e15b958a8f74847efe4df9c3f3187216e921c168fed"}]}"#;
+-    let signature = br#"{"schema_version":1,"algorithm":"ed25519","key_id":"python-test-ed25519-main","signature":"ZMcod9VNaEGTYK0gIfGmMQ44HAvrYAkYDyIL9JTKjzUH+hVFYs8KpvnGSlteAHwqiJuJDdiKBVCPEdtcRRAJCA=="}"#;
+-    let trusted_key = TrustedUpdateKey {
++// Fixtures produced by res/update/generate_update_metadata.py ("sign") with
++// the test seed bytes 0..32 and key id "python-test-ed25519-main"; they pin
++// that the release tool and the client agree on the signed bytes.
++const PYTHON_KEY_ID: &str = "python-test-ed25519-main";
++const PYTHON_PUBLIC_KEY: [u8; 32] = [
++    3, 161, 7, 191, 243, 206, 16, 190, 29, 112, 221, 24, 231, 75, 192, 153, 103, 228, 214, 48, 155,
++    165, 13, 95, 29, 220, 134, 100, 18, 85, 49, 184,
++];
++
++fn verify_python_fixture(
++    metadata: &[u8],
++    signature: &[u8],
++    requirements: MetadataRequirements<'_>,
++    prefix: &str,
++) -> ResultType<VerifiedUpdateArtifact> {
++    let trusted_keys = [TrustedUpdateKey {
+         key_id: PYTHON_KEY_ID,
+         algorithm: "ed25519",
+-        public_key: [
+-            3, 161, 7, 191, 243, 206, 16, 190, 29, 112, 221, 24, 231, 75, 192, 153, 103, 228, 214,
+-            48, 155, 165, 13, 95, 29, 220, 134, 100, 18, 85, 49, 184,
+-        ],
+-    };
+-
+-    let trusted_keys = [trusted_key];
+-    let artifact = verify_update_metadata_with_options(
++        public_key: PYTHON_PUBLIC_KEY,
++    }];
++    verify_update_metadata_with_options(
+         metadata,
+         signature,
+         VerificationOptions {
+-            requirements: requirements(query()),
++            requirements,
+             expected_package_id: PUBLIC_UPDATE_PACKAGE_ID,
+-            artifact_url_policy: ArtifactUrlPolicy::ExactPrefix(
+-                "https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/",
+-            ),
++            artifact_url_policy: ArtifactUrlPolicy::ExactPrefix(prefix),
+             trusted_keys: &trusted_keys,
+         },
+     )
++}
++
++#[test]
++fn verifies_metadata_generated_by_python_release_script_fixture() {
++    let metadata = br#"{"app":"veestadesk","artifacts":[{"arch":"x86_64","file_name":"veestadesk-1.4.6-x86_64.exe","format":"exe","platform":"windows","sha256":"392de132b38661741556ad647fd72920f22c0a737daf9d56b76acee469e2786a","size":8,"url":"https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/veestadesk-1.4.6-x86_64.exe"}],"package_id":"veestadesk","published_at":"2026-05-14T00:00:00Z","release_id":"v1.4.6","schema_version":1,"signature_key_id":"python-test-ed25519-main","version":"1.4.6"}"#;
++    let signature = br#"{"algorithm":"ed25519","key_id":"python-test-ed25519-main","schema_version":1,"signature":"kABQl64LasVNwXx9vvyK4JclgufmU30frQGa4d/SpQcuI298iOS9LaE3ezTaRHg31tv+1keQk1MQ6QszGRW0DQ=="}"#;
++
++    let artifact = verify_python_fixture(
++        metadata,
++        signature,
++        requirements(query()),
++        "https://github.com/veestadesk/veestadesk/releases/download/v1.4.6/",
++    )
+     .expect("Python-generated update metadata verifies");
+ 
+     assert_eq!("veestadesk-1.4.6-x86_64.exe", artifact.file_name);
+ }
+ 
++#[test]
++fn verifies_python_metadata_for_own_http_release_tree() {
++    let metadata = br#"{"app":"veestadesk","artifacts":[{"arch":"x86_64","file_name":"veestadesk-1.5.6-x86_64.msi","format":"msi","platform":"windows","sha256":"392de132b38661741556ad647fd72920f22c0a737daf9d56b76acee469e2786a","size":8,"url":"http://vd.veesta.net:21114/updates/releases/download/1.5.6/veestadesk-1.5.6-x86_64.msi"}],"package_id":"veestadesk","published_at":"2026-12-18T00:00:00Z","release_id":"1.5.6","schema_version":1,"signature_key_id":"python-test-ed25519-main","version":"1.5.6"}"#;
++    let signature = br#"{"algorithm":"ed25519","key_id":"python-test-ed25519-main","schema_version":1,"signature":"EDpYjPLFrpO9S/v5R4/4TUhUa36CCi6vCbZsgogJUrTpJISyBLo1U/NeIcDEH97zkY2bvsp4QMr0HiWniVAzAw=="}"#;
++    let requirements = MetadataRequirements {
++        expected_version: "1.5.6",
++        expected_release_id: "1.5.6",
++        artifact: UpdateArtifactQuery {
++            platform: "windows",
++            arch: "x86_64",
++            format: "msi",
++        },
++    };
++    // The prefix the client derives from its release base for this release.
++    let base = crate::common::UpdateReleaseBase::parse("http://vd.veesta.net:21114/updates")
++        .expect("release base");
++    let prefix = base.release_download_prefix("1.5.6");
++
++    let artifact = verify_python_fixture(metadata, signature, requirements, &prefix)
++        .expect("Python-generated update metadata verifies");
++    assert_eq!("veestadesk-1.5.6-x86_64.msi", artifact.file_name);
++    assert_eq!(8, artifact.size);
++
++    // Same metadata, but the client's base has a different port: refused.
++    let other = crate::common::UpdateReleaseBase::parse("http://vd.veesta.net:21115/updates")
++        .expect("release base");
++    assert!(verify_python_fixture(
++        metadata,
++        signature,
++        requirements,
++        &other.release_download_prefix("1.5.6"),
++    )
++    .is_err());
++}
++
++#[test]
++fn accepts_artifact_below_own_http_release_base_only() {
++    const PREFIX: &str = "http://vd.veesta.net:21114/updates/releases/download/1.5.6/";
++    const FILE: &str = "veestadesk-1.5.6-x86_64.msi";
++    let verify_url = |url: &str| {
++        let mut metadata = metadata();
++        metadata["version"] = json!("1.5.6");
++        metadata["release_id"] = json!("1.5.6");
++        metadata["artifacts"][0]["format"] = json!("msi");
++        metadata["artifacts"][0]["file_name"] = json!(FILE);
++        metadata["artifacts"][0]["url"] = json!(url);
++        let fixture = sign_fixture(metadata, KEY_ID);
++        let trusted_keys = [key(fixture.public_key)];
++        verify_update_metadata_with_options(
++            &fixture.metadata,
++            &fixture.signature,
++            VerificationOptions {
++                requirements: MetadataRequirements {
++                    expected_version: "1.5.6",
++                    expected_release_id: "1.5.6",
++                    artifact: UpdateArtifactQuery {
++                        platform: "windows",
++                        arch: "x86_64",
++                        format: "msi",
++                    },
++                },
++                expected_package_id: PUBLIC_UPDATE_PACKAGE_ID,
++                artifact_url_policy: ArtifactUrlPolicy::ExactPrefix(PREFIX),
++                trusted_keys: &trusted_keys,
++            },
++        )
++    };
++    let artifact = verify_url(&format!("{PREFIX}{FILE}")).expect("verified artifact");
++    assert_eq!(artifact.url, format!("{PREFIX}{FILE}"));
++    assert_eq!(artifact.version, "1.5.6");
++    for url in [
++        format!("https://vd.veesta.net:21114/updates/releases/download/1.5.6/{FILE}"),
++        format!("http://vd.veesta.net:21115/updates/releases/download/1.5.6/{FILE}"),
++        format!("http://vd.veesta.net/updates/releases/download/1.5.6/{FILE}"),
++        format!("http://evil.example:21114/updates/releases/download/1.5.6/{FILE}"),
++        format!("http://vd.veesta.net:21114/updates/releases/download/1.5.5/{FILE}"),
++        format!("{PREFIX}{FILE}?x=1"),
++    ] {
++        assert!(verify_url(&url).is_err(), "{url}");
++    }
++}
++
++#[test]
++fn trusted_keys_fail_closed_without_a_valid_release_key() {
++    let valid = STANDARD.encode([7u8; 32]);
++    let valid: &'static str = Box::leak(valid.into_boxed_str());
++    assert_eq!(load_trusted_update_keys("key-id", valid).len(), 1);
++    assert!(load_trusted_update_keys("", valid).is_empty());
++    assert!(load_trusted_update_keys(" ", valid).is_empty());
++    assert!(load_trusted_update_keys("key-id", "").is_empty());
++    assert!(load_trusted_update_keys("key-id", "not base64").is_empty());
++    let short: &'static str = Box::leak(STANDARD.encode([7u8; 31]).into_boxed_str());
++    assert!(load_trusted_update_keys("key-id", short).is_empty());
++    // The compiled-in release key (hbb_common::branding) is the trusted one.
++    if hbb_common::branding::UPDATE_PUBLIC_KEY == hbb_common::branding::DEFAULT_UPDATE_PUBLIC_KEY
++        && hbb_common::branding::UPDATE_KEY_ID == hbb_common::branding::DEFAULT_UPDATE_KEY_ID
++    {
++        assert_eq!(TRUSTED_UPDATE_KEYS.len(), 1);
++        assert_eq!(TRUSTED_UPDATE_KEYS[0].key_id, "2026-ed25519-main");
++    }
++}
++
++#[cfg(target_os = "macos")]
+ #[path = "update_metadata/offline_tests.rs"]
+ mod offline_tests;
+diff --git a/src/updater.rs b/src/updater.rs
+index d7b482024..b888478db 100644
+--- a/src/updater.rs
++++ b/src/updater.rs
+@@ -573,7 +573,8 @@ pub fn check_update_as_root() -> ResultType<bool> {
+         artifact.version,
+         dmg_url
+     );
+-    // Validate URL against GitHub release allowlist before downloading as root
++    // Validate the URL against the release base (`crate::common::update_release_base`,
++    // the same check the metadata verification used) before downloading as root.
+     let Some(file_path_validated) = get_update_download_file_from_url(dmg_url) else {
+         bail!("[root-update] URL failed allowlist check: {}", dmg_url);
+     };
+diff --git a/src/updater/artifact.rs b/src/updater/artifact.rs
+index 7f6b1831b..db460d11f 100644
+--- a/src/updater/artifact.rs
++++ b/src/updater/artifact.rs
+@@ -1,6 +1,6 @@
+ use crate::{
+-    common::{display_version_from_release_id, release_id_from_update_url},
+-    hbbs_http::create_http_client_with_url_strict,
++    common::{display_version_from_release_id, update_release_base, UpdateReleaseBase},
++    hbbs_http::create_http_client_for_update_download,
+     update_metadata::{UpdateArtifactQuery, UpdateMetadataRequirements, VerifiedUpdateArtifact},
+ };
+ use hbb_common::{bail, ResultType};
+@@ -104,13 +104,15 @@ pub(super) fn verified_update_artifact_from_release_page_url(
+     update_url: &str,
+     query: &UpdateArtifactQuery<'_>,
+ ) -> ResultType<VerifiedUpdateArtifact> {
+-    let release_id = release_id_from_update_url(update_url)?;
+-    let display_version = display_version_from_release_id(&release_id)?;
+-    let Some((owner, repo)) = crate::common::update_release_repo() else {
+-        hbb_common::bail!("No release repository is configured for this build");
++    let Some(base) = update_release_base() else {
++        bail!("No update release base is configured for this build");
+     };
+-    let expected_artifact_url_prefix =
+-        format!("https://github.com/{owner}/{repo}/releases/download/{release_id}/");
++    let release_id = base.release_id_from_tag_url(update_url)?;
++    let display_version = display_version_from_release_id(&release_id)?;
++    // Metadata, signature and installers all come from
++    // `<base>/releases/download/<release_id>/`; the signed metadata must list
++    // installer URLs with exactly this prefix (checked in update_metadata).
++    let expected_artifact_url_prefix = base.release_download_prefix(&release_id);
+     let metadata_url = format!("{expected_artifact_url_prefix}veestadesk-update.json");
+     let signature_url = format!("{metadata_url}.sig");
+     let metadata_bytes = fetch_update_sidecar_bytes(&metadata_url)?;
+@@ -125,7 +127,7 @@ pub(super) fn verified_update_artifact_from_release_page_url(
+ }
+ 
+ fn fetch_update_sidecar_bytes(url: &str) -> ResultType<Vec<u8>> {
+-    let client = create_http_client_with_url_strict(url)?;
++    let client = create_http_client_for_update_download(url)?;
+     let mut response = client
+         .get(url)
+         .timeout(UPDATE_SIDECAR_HTTP_REQUEST_TIMEOUT)
+@@ -157,41 +159,22 @@ fn read_limited_response_bytes<R: Read>(
+     Ok(bytes)
+ }
+ 
++/// Local download path for an installer URL, or `None` unless the URL is a
++/// release download below the configured release base
++/// (`<base>/releases/download/<id>/<file>`) with a plain file name. This is
++/// also the allowlist check used before the root updater downloads anything.
+ pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
+-    let parsed = url::Url::parse(url).ok()?;
+-    // Check the raw prefix before Url normalizes default ports.
+-    if !url.starts_with("https://github.com/")
+-        || parsed.scheme() != "https"
+-        || parsed.host_str() != Some("github.com")
+-        || !parsed.username().is_empty()
+-        || parsed.password().is_some()
+-        || parsed.port().is_some()
+-        || parsed.query().is_some()
+-        || parsed.fragment().is_some()
+-    {
+-        return None;
+-    }
++    get_update_download_file_from_url_with_base(url, &update_release_base()?)
++}
+ 
+-    let (expected_owner, expected_repo) = crate::common::update_release_repo()?;
+-    let mut segments = parsed.path_segments()?;
+-    let owner = segments.next()?;
+-    let repo = segments.next()?;
+-    let releases = segments.next()?;
+-    let download = segments.next()?;
+-    let tag = segments.next()?;
+-    let filename = segments.next()?;
+-
+-    if owner != expected_owner
+-        || repo != expected_repo
+-        || releases != "releases"
+-        || download != "download"
+-        || tag.is_empty()
+-        || segments.next().is_some()
+-        || !is_plain_update_filename(filename)
+-    {
++fn get_update_download_file_from_url_with_base(
++    url: &str,
++    base: &UpdateReleaseBase,
++) -> Option<PathBuf> {
++    let filename = base.download_file_name(url)?;
++    if !is_plain_update_filename(filename) {
+         return None;
+     }
+-
+     Some(std::env::temp_dir().join(filename))
+ }
+ 
+@@ -246,4 +229,36 @@ mod tests {
+             assert!(get_update_download_file_from_url(url).is_none(), "{url}");
+         }
+     }
++
++    #[test]
++    fn update_download_file_follows_own_http_release_base() {
++        let base = UpdateReleaseBase::parse("http://vd.veesta.net:21114/updates").unwrap();
++        let file = get_update_download_file_from_url_with_base(
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/veestadesk-1.5.6-x86_64.msi",
++            &base,
++        )
++        .expect("valid release download URL");
++        assert_eq!(
++            file.file_name().and_then(|name| name.to_str()),
++            Some("veestadesk-1.5.6-x86_64.msi")
++        );
++        for url in [
++            "https://vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe",
++            "http://vd.veesta.net:21115/updates/releases/download/1.5.6/v.exe",
++            "http://vd.veesta.net/updates/releases/download/1.5.6/v.exe",
++            "http://evil.example:21114/updates/releases/download/1.5.6/v.exe",
++            "http://vd.veesta.net:21114/other/releases/download/1.5.6/v.exe",
++            "http://user@vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe?x=1",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/v.exe#x",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/C:v.exe",
++            "http://vd.veesta.net:21114/updates/releases/download/1.5.6/a/v.exe",
++            "https://github.com/veestadesk/veestadesk/releases/download/1/veestadesk.exe",
++        ] {
++            assert!(
++                get_update_download_file_from_url_with_base(url, &base).is_none(),
++                "{url}"
++            );
++        }
++    }
+ }
+diff --git a/src/updater/download.rs b/src/updater/download.rs
+index 0aaaadb6a..aa0cc9d4b 100644
+--- a/src/updater/download.rs
++++ b/src/updater/download.rs
+@@ -1,4 +1,4 @@
+-use crate::hbbs_http::create_http_client_with_url_strict;
++use crate::hbbs_http::create_http_client_for_update_download;
+ use hbb_common::{bail, log, ResultType};
+ use std::{
+     io::{Read, Seek, Write},
+@@ -32,7 +32,7 @@ pub(super) fn ensure_verified_update_artifact(
+             remove_cached_update_artifact(file_path)?;
+         }
+     }
+-    let client = create_http_client_with_url_strict(download_url)?;
++    let client = create_http_client_for_update_download(download_url)?;
+     let response = client.get(download_url).send()?;
+     if !response.status().is_success() {
+         bail!(
+-- 
+2.43.0
+

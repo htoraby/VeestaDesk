@@ -1,0 +1,132 @@
+From cde5fe4557c2df24c31deb68a5a3281e936fc701 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 21:27:42 +0000
+Subject: [PATCH 8/9] Client update service: release tree base URL and release
+ key defaults
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ src/branding.rs | 73 +++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 67 insertions(+), 6 deletions(-)
+
+diff --git a/src/branding.rs b/src/branding.rs
+index 6742972..3906be0 100644
+--- a/src/branding.rs
++++ b/src/branding.rs
+@@ -40,10 +40,11 @@
+ //! | `VEESTADESK_RELAY_SERVER` | relay server (`host` or `host:port`; default: the company server) |
+ //! | `VEESTADESK_API_SERVER` | API server URL, optional |
+ //! | `VEESTADESK_SERVER_PUBLIC_KEY` | Ed25519 public key of the ID server (base64; default: the company server's key) |
+-//! | `VEESTADESK_UPDATE_URL` | version-check endpoint; update checks are off when unset |
+-//! | `VEESTADESK_UPDATE_GITHUB_REPO` | `owner/name` of the GitHub repository whose signed releases the client's self-updater accepts (read in the client, `src/common.rs`); no default |
+-//! | `VEESTADESK_UPDATE_PUBLIC_KEY` | base64 Ed25519 public key that signs the update metadata (client, `src/update_metadata.rs`); no default, so self-update is off |
+-//! | `VEESTADESK_UPDATE_KEY_ID` | key id written into the update signature sidecar (client) |
++//! | `VEESTADESK_UPDATE_BASE_URL` | base URL of the release tree the client updates from (default: the company server, see [`DEFAULT_UPDATE_BASE_URL`]); empty turns client updates off |
++//! | `VEESTADESK_UPDATE_GITHUB_REPO` | `owner/name`: shorthand for the base URL `https://github.com/owner/name` (GitHub Releases use the same layout); read in the client, `src/common.rs` |
++//! | `VEESTADESK_UPDATE_URL` | explicit version-check URL; default `<base>/latest.json` |
++//! | `VEESTADESK_UPDATE_PUBLIC_KEY` | base64 Ed25519 public key that signs the update metadata (default: the company release key) |
++//! | `VEESTADESK_UPDATE_KEY_ID` | key id written into the update signature sidecar |
+ //! | `VEESTADESK_WEBSITE_URL` | product website (default `https://www.veesta.com`) |
+ //! | `VEESTADESK_SUPPORT_URL` | support page (default `https://www.veesta.com/docs/en/technical-support`) |
+ //! | `VEESTADESK_DOCS_URL` | documentation base URL (default `https://www.veesta.com/docs/en`) |
+@@ -128,6 +129,33 @@ pub const SERVER_PUBLIC_KEY: &str = or_default(
+     DEFAULT_SERVER_PUBLIC_KEY,
+ );
+ pub const UPDATE_URL: &str = or_empty(option_env!("VEESTADESK_UPDATE_URL"));
++
++// ---- client self-update ----------------------------------------------------
++// The client updates from a static release tree:
++//   <base>/latest.json                         {"url": "<base>/releases/tag/<X.Y.Z>"}
++//   <base>/releases/download/<X.Y.Z>/veestadesk-update.json (+ .sig, installers)
++// The tree is served by the company server (veestadesk-hbbs, port 21114). It
++// may be plain HTTP: nothing downloaded from it is trusted until the metadata
++// signature has been verified with the release key below and the installer
++// matches the size and SHA-256 that signed metadata states.
++pub const DEFAULT_UPDATE_BASE_URL: &str = "http://vd.veesta.net:21114/updates";
++/// Public half of the Veesta Desk release key (Ed25519, base64). Created for
++/// the product owner on 2026-12-19; the secret half is held by the owner.
++pub const DEFAULT_UPDATE_PUBLIC_KEY: &str = "tiL0rcwDV/C5RsIE7ytMTrDYsAsulMSYJ/GWlOXRho4=";
++pub const DEFAULT_UPDATE_KEY_ID: &str = "2026-ed25519-main";
++
++pub const UPDATE_BASE_URL: &str = or_default(
++    option_env!("VEESTADESK_UPDATE_BASE_URL"),
++    DEFAULT_UPDATE_BASE_URL,
++);
++pub const UPDATE_PUBLIC_KEY: &str = or_default(
++    option_env!("VEESTADESK_UPDATE_PUBLIC_KEY"),
++    DEFAULT_UPDATE_PUBLIC_KEY,
++);
++pub const UPDATE_KEY_ID: &str = or_default(
++    option_env!("VEESTADESK_UPDATE_KEY_ID"),
++    DEFAULT_UPDATE_KEY_ID,
++);
+ pub const SOURCE_URL: &str = or_empty(option_env!("VEESTADESK_SOURCE_URL"));
+ 
+ // ---- product web pages (default: the company site, www.veesta.com) ---------
+@@ -177,11 +205,34 @@ pub fn has_builtin_id_server() -> bool {
+     !ID_SERVER.is_empty()
+ }
+ 
+-/// True when this build knows where to ask for new versions.
++/// True when the build named an explicit version-check endpoint
++/// (`VEESTADESK_UPDATE_URL`). The server's own "newer version" notice uses
++/// only this; it does not follow the client release tree.
+ pub fn has_update_url() -> bool {
+     !UPDATE_URL.is_empty()
+ }
+ 
++/// Base URL of the client release tree without a trailing slash, or "" when
++/// client updates are off.
++pub fn update_base_url() -> &'static str {
++    UPDATE_BASE_URL.trim_end_matches('/')
++}
++
++/// URL the client asks for the latest release: the explicit
++/// `VEESTADESK_UPDATE_URL` if set, else `<base>/latest.json`. Empty when no
++/// update service is configured.
++pub fn update_check_url() -> String {
++    if !UPDATE_URL.is_empty() {
++        return UPDATE_URL.to_owned();
++    }
++    let base = update_base_url();
++    if base.is_empty() {
++        String::new()
++    } else {
++        format!("{base}/latest.json")
++    }
++}
++
+ /// Look up a product URL by name. Returns "" when it is not configured.
+ pub fn product_url(name: &str) -> &'static str {
+     match name {
+@@ -231,7 +282,7 @@ mod tests {
+         // Spelled in pieces so that brand-mapping tools never rewrite it.
+         let upstream_domain = ["rust", "desk", ".com"].concat();
+         for v in [
+-            ID_SERVER, ID_SERVER_2, ID_SERVER_3, RELAY_SERVER, API_SERVER, UPDATE_URL, WEBSITE_URL, SUPPORT_URL, DOCS_URL,
++            ID_SERVER, ID_SERVER_2, ID_SERVER_3, RELAY_SERVER, API_SERVER, UPDATE_URL, UPDATE_BASE_URL, WEBSITE_URL, SUPPORT_URL, DOCS_URL,
+             PRIVACY_URL, DOWNLOAD_URL, SOURCE_URL,
+         ] {
+             assert!(!v.contains(&upstream_domain), "upstream endpoint compiled in: {v}");
+@@ -261,7 +312,17 @@ mod tests {
+         }
+         if option_env!("VEESTADESK_UPDATE_URL").is_none() {
+             assert!(!has_update_url());
++            if option_env!("VEESTADESK_UPDATE_BASE_URL").is_none() {
++                assert_eq!(
++                    update_check_url(),
++                    format!("{DEFAULT_UPDATE_BASE_URL}/latest.json")
++                );
++            }
+         }
++        // The release key is a 32-byte Ed25519 public key in base64.
++        assert_eq!(DEFAULT_UPDATE_PUBLIC_KEY.len(), 44);
++        assert!(!DEFAULT_UPDATE_KEY_ID.is_empty());
++        assert!(!DEFAULT_UPDATE_BASE_URL.ends_with('/'));
+     }
+ 
+     #[test]
+-- 
+2.43.0
+

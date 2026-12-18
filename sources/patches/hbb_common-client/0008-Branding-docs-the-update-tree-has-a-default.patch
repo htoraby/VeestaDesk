@@ -1,0 +1,25 @@
+From 2e7cc785a41d668cf259948244a4fef7acb7d5ce Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 21:27:48 +0000
+Subject: [PATCH 8/8] Branding docs: the update tree has a default
+
+---
+ src/branding.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/branding.rs b/src/branding.rs
+index 3906be0..b8c224a 100644
+--- a/src/branding.rs
++++ b/src/branding.rs
+@@ -28,7 +28,7 @@
+ //! Product web pages default to the company site, `www.veesta.com` (each page
+ //! of the upstream project's site maps to the same path there). The company's
+ //! own ID/relay server and its public key are compiled in as the default
+-//! (see [`DEFAULT_ID_SERVER`]); the API and update endpoints have no default.
++//! (see [`DEFAULT_ID_SERVER`]); the client update tree and release key default to the same server; the API server has no default.
+ //! Every value can be replaced through an environment variable that is read
+ //! **at compile time**; setting a variable to the empty string removes the
+ //! default (for example to build a client with no built-in server):
+-- 
+2.43.0
+

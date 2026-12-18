@@ -1,7 +1,7 @@
 From 7c4410f5e6dc779f765107208c98abee786f499d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 16:55:39 +0000
-Subject: [PATCH 18/20] Legacy UI and Windows workflow: product icon,
+Subject: [PATCH 18/22] Legacy UI and Windows workflow: product icon,
  build-time links, About, env defaults
 
 The Sciter UI (used by the 32-bit Windows build) now shows the product icon,

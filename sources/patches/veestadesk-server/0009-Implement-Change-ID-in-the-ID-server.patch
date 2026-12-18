@@ -1,7 +1,7 @@
 From 6b839a591cb2c59d52a301a4f7325159ae71e487 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 16:55:29 +0000
-Subject: [PATCH 09/11] Implement Change ID in the ID server
+Subject: [PATCH 09/12] Implement Change ID in the ID server
 
 A TCP RegisterPk carrying old_id is a rename request. Accept it when it
 presents the machine UUID registered for the old ID, comes from the address

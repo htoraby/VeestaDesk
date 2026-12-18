@@ -1,7 +1,7 @@
 From 53b3ed7415773f39cb648d85a9a0369bfbcdd9c9 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 23:07:22 +0000
-Subject: [PATCH 07/11] CI: build the renamed binaries, defer container
+Subject: [PATCH 07/12] CI: build the renamed binaries, defer container
  publishing
 
 Artifact paths use veestadesk-hbbs / veestadesk-hbbr / veestadesk-utils.

@@ -26,6 +26,7 @@ expect_out "hbbs help names the product"          'Veesta Desk ID/Rendezvous Ser
 expect_out "hbbr help names the product"          'Veesta Desk Relay Server' "$BIN/veestadesk-hbbr" --help
 expect_out "utils help names the product"         'Veesta Desk Utilities' "$BIN/veestadesk-utils"
 expect_out "help keeps the upstream attribution"  'modified version of RustDesk Server' "$BIN/veestadesk-hbbs" --help
+expect_out "hbbs help lists --updates-dir"          '--updates-dir' "$BIN/veestadesk-hbbs" --help
 for b in veestadesk-hbbs veestadesk-hbbr; do
   if "$BIN/$b" --help 2>&1 | grep -v 'modified version of RustDesk Server' | grep -qi 'rustdesk'; then bad "$b help has no other upstream branding"; else ok "$b help has no other upstream branding"; fi
 done
@@ -46,7 +47,7 @@ trap cleanup EXIT
 (cd "$RUN" && umask 077 && exec "$BIN/veestadesk-hbbs" -r 127.0.0.1 -k _ > hbbs.log 2>&1) & HBBS_PID=$!
 wait_for 10 test -s "$RUN/id_ed25519.pub" && ok "hbbs generated its key pair (id_ed25519, id_ed25519.pub)" || bad "hbbs key pair"
 (cd "$RUN" && umask 077 && exec "$BIN/veestadesk-hbbr" -k _ > hbbr.log 2>&1) & HBBR_PID=$!
-for p in 21115 21116 21117 21118 21119; do
+for p in 21114 21115 21116 21117 21118 21119; do
   wait_for 10 port_open "$p" && ok "TCP port $p is listening" || bad "TCP port $p is listening"
 done
 if ss -H -uln 2>/dev/null | grep -q ':21116 '; then ok "UDP port 21116 is bound"; else bad "UDP port 21116 is bound"; fi
@@ -59,6 +60,8 @@ expect_out "doctor reaches the local server"      'TCP Port 21116 \(hbbs\): OK' 
 if grep -qi "rustdesk" "$RUN/hbbs.log" "$RUN/hbbr.log"; then bad "server logs carry no upstream branding"; else ok "server logs carry no upstream branding"; fi
 if kill -0 "$HBBS_PID" 2>/dev/null && kill -0 "$HBBR_PID" 2>/dev/null; then ok "both servers still running after the checks"; else bad "a server exited"; fi
 [ -f "$RUN/db_v2.sqlite3" ] && ok "peer database created" || bad "peer database created"
+grep -q "update files: serving $RUN/updates on" "$RUN/hbbs.log" && ok "hbbs serves client update files from ./updates" || bad "update listener start-up line"
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:21114/updates/latest.json)" = 404 ] && ok "update listener answers (404 before a release is published)" || bad "update listener on 21114"
 mkdir -p "$VEESTA_ROOT/reports/logs"; cp "$RUN/hbbs.log" "$VEESTA_ROOT/reports/logs/server-smoke-hbbs.log"; cp "$RUN/hbbr.log" "$VEESTA_ROOT/reports/logs/server-smoke-hbbr.log"
 printf '%s\n' "binaries: $BIN" "${RESULTS[@]}" > "$VEESTA_ROOT/reports/logs/server-tests-results.txt"
 summary "server tests"

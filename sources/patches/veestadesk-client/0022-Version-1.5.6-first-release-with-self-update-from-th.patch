@@ -1,0 +1,195 @@
+From ee012b11a86b1543bed864c6ee534b9de1772216 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 21:49:16 +0000
+Subject: [PATCH 22/22] Version 1.5.6: first release with self-update from the
+ company server
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ .github/workflows/flutter-build.yml      | 2 +-
+ .github/workflows/playground.yml         | 2 +-
+ .github/workflows/veestadesk-windows.yml | 2 +-
+ Cargo.lock                               | 4 ++--
+ Cargo.toml                               | 2 +-
+ appimage/AppImageBuilder-aarch64.yml     | 2 +-
+ appimage/AppImageBuilder-x86_64.yml      | 2 +-
+ flutter/pubspec.yaml                     | 2 +-
+ libs/portable/Cargo.toml                 | 2 +-
+ res/PKGBUILD                             | 2 +-
+ res/rpm-flutter-suse.spec                | 2 +-
+ res/rpm-flutter.spec                     | 2 +-
+ res/rpm.spec                             | 2 +-
+ 13 files changed, 14 insertions(+), 14 deletions(-)
+
+diff --git a/.github/workflows/flutter-build.yml b/.github/workflows/flutter-build.yml
+index b2ec9d80d..5ff8a40d8 100644
+--- a/.github/workflows/flutter-build.yml
++++ b/.github/workflows/flutter-build.yml
+@@ -66,7 +66,7 @@ env:
+   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+   VCPKG_CMAKE_VERSION: "4.3.0"
+   ARMV7_VCPKG_COMMIT_ID: "6f29f12e82a8293156836ad81cc9bf5af41fe836" # 2025.01.13, got "/opt/artifacts/vcpkg/vcpkg: No such file or directory" with latest version
+-  VERSION: "1.5.5"
++  VERSION: "1.5.6"
+   NDK_VERSION: "r28c"
+   #signing keys env variable checks
+   ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
+diff --git a/.github/workflows/playground.yml b/.github/workflows/playground.yml
+index 503045ba4..a82771ba3 100644
+--- a/.github/workflows/playground.yml
++++ b/.github/workflows/playground.yml
+@@ -17,7 +17,7 @@ env:
+   TAG_NAME: "nightly"
+   VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+-  VERSION: "1.5.5"
++  VERSION: "1.5.6"
+   NDK_VERSION: "r26d"
+   #signing keys env variable checks
+   ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
+diff --git a/.github/workflows/veestadesk-windows.yml b/.github/workflows/veestadesk-windows.yml
+index 13f71f19c..90a81ccaa 100644
+--- a/.github/workflows/veestadesk-windows.yml
++++ b/.github/workflows/veestadesk-windows.yml
+@@ -80,7 +80,7 @@ env:
+   # vcpkg version: 2026.07.29 (must match the baseline in vcpkg.json)
+   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+   VCPKG_TRIPLET: "x64-windows-static"
+-  VERSION: "1.5.5"
++  VERSION: "1.5.6"
+ 
+ jobs:
+   # Same as bridge.yml, default (Flutter 3.22.3) variant only.
+diff --git a/Cargo.lock b/Cargo.lock
+index 06d686e07..c3135359e 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -9055,7 +9055,7 @@ checksum = "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191"
+ 
+ [[package]]
+ name = "veestadesk"
+-version = "1.5.5"
++version = "1.5.6"
+ dependencies = [
+  "android-wakelock",
+  "android_logger",
+@@ -9172,7 +9172,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "veestadesk-portable-packer"
+-version = "1.5.5"
++version = "1.5.6"
+ dependencies = [
+  "brotli",
+  "dirs 5.0.1",
+diff --git a/Cargo.toml b/Cargo.toml
+index 572b9f1e5..f214116c8 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "veestadesk"
+-version = "1.5.5"
++version = "1.5.6"
+ authors = ["rustdesk <info@rustdesk.com>"]
+ edition = "2021"
+ build= "build.rs"
+diff --git a/appimage/AppImageBuilder-aarch64.yml b/appimage/AppImageBuilder-aarch64.yml
+index ac1e33adf..36aa9d932 100644
+--- a/appimage/AppImageBuilder-aarch64.yml
++++ b/appimage/AppImageBuilder-aarch64.yml
+@@ -18,7 +18,7 @@ AppDir:
+     id: veestadesk
+     name: veestadesk
+     icon: veestadesk
+-    version: 1.5.5
++    version: 1.5.6
+     exec: usr/share/veestadesk/veestadesk
+     exec_args: $@
+   apt:
+diff --git a/appimage/AppImageBuilder-x86_64.yml b/appimage/AppImageBuilder-x86_64.yml
+index 8c1e5e585..58d203391 100644
+--- a/appimage/AppImageBuilder-x86_64.yml
++++ b/appimage/AppImageBuilder-x86_64.yml
+@@ -18,7 +18,7 @@ AppDir:
+     id: veestadesk
+     name: veestadesk
+     icon: veestadesk
+-    version: 1.5.5
++    version: 1.5.6
+     exec: usr/share/veestadesk/veestadesk
+     exec_args: $@
+   apt:
+diff --git a/flutter/pubspec.yaml b/flutter/pubspec.yaml
+index 49bd5976d..4b9a5bf4a 100644
+--- a/flutter/pubspec.yaml
++++ b/flutter/pubspec.yaml
+@@ -16,7 +16,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
+ # Read more about iOS versioning at
+ # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+ # 1.1.9-1 works for android, but for ios it becomes 1.1.91, need to set it to 1.1.9-a.1 for iOS, will get 1.1.9.1, but iOS store not allow 4 numbers
+-version: 1.5.5+73
++version: 1.5.6+74
+ 
+ environment:
+   sdk: '^3.1.0'
+diff --git a/libs/portable/Cargo.toml b/libs/portable/Cargo.toml
+index d3230bd48..5062671f5 100644
+--- a/libs/portable/Cargo.toml
++++ b/libs/portable/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "veestadesk-portable-packer"
+-version = "1.5.5"
++version = "1.5.6"
+ edition = "2021"
+ description = "Veesta Desk Remote Desktop"
+ 
+diff --git a/res/PKGBUILD b/res/PKGBUILD
+index cda957185..9f85eea94 100644
+--- a/res/PKGBUILD
++++ b/res/PKGBUILD
+@@ -1,5 +1,5 @@
+ pkgname=veestadesk
+-pkgver=1.5.5
++pkgver=1.5.6
+ pkgrel=0
+ epoch=
+ pkgdesc=""
+diff --git a/res/rpm-flutter-suse.spec b/res/rpm-flutter-suse.spec
+index 87e9e43c5..3bc119a66 100644
+--- a/res/rpm-flutter-suse.spec
++++ b/res/rpm-flutter-suse.spec
+@@ -1,5 +1,5 @@
+ Name:       veestadesk
+-Version:    1.5.5
++Version:    1.5.6
+ Release:    0
+ Summary:    Veesta Desk remote desktop client
+ License:    AGPL-3.0-only
+diff --git a/res/rpm-flutter.spec b/res/rpm-flutter.spec
+index c2bb66a97..65f04b21e 100644
+--- a/res/rpm-flutter.spec
++++ b/res/rpm-flutter.spec
+@@ -1,5 +1,5 @@
+ Name:       veestadesk
+-Version:    1.5.5
++Version:    1.5.6
+ Release:    0
+ Summary:    Veesta Desk remote desktop client
+ License:    AGPL-3.0-only
+diff --git a/res/rpm.spec b/res/rpm.spec
+index a54d4a0fc..5300b2130 100644
+--- a/res/rpm.spec
++++ b/res/rpm.spec
+@@ -1,5 +1,5 @@
+ Name:       veestadesk
+-Version:    1.5.5
++Version:    1.5.6
+ Release:    0
+ Summary:    Veesta Desk remote desktop client
+ License:    AGPL-3.0-only
+-- 
+2.43.0
+

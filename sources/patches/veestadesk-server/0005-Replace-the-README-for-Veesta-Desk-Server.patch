@@ -1,7 +1,7 @@
 From d2339bf1d2330cf9e1e7a9224bf9b495afb93b70 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:42:14 +0000
-Subject: [PATCH 05/11] Replace the README for Veesta Desk Server
+Subject: [PATCH 05/12] Replace the README for Veesta Desk Server
 
 States that this is a modified version of RustDesk Server and documents
 the programs, ports, key handling, installation layout and options.

@@ -1,7 +1,7 @@
 From 97f619213f3b05466a9b87155c1792df73befe41 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:42:14 +0000
-Subject: [PATCH 02/11] Use the Veesta Desk fork of hbb_common (branding
+Subject: [PATCH 02/12] Use the Veesta Desk fork of hbb_common (branding
  module)
 
 The fork adds hbb_common::branding, the single definition of the product

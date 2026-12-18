@@ -57,12 +57,29 @@ else
   wait_for 15 test -s /var/lib/veestadesk-server/id_ed25519.pub
   (cd /var/lib/veestadesk-server && umask 077 && exec "${RUNAS[@]}" "$P/bin/veestadesk-hbbr" -p "$HBBR_PORT" -k "$KEY" >> /var/log/veestadesk-server/hbbr.log 2>> /var/log/veestadesk-server/hbbr.error) & P2=$!
 fi
-for p in 21115 21116 21117 21118 21119; do wait_for 15 port_open "$p" && ok "port $p listening" || bad "port $p listening"; done
+for p in 21114 21115 21116 21117 21118 21119; do wait_for 15 port_open "$p" && ok "port $p listening" || bad "port $p listening"; done
 [ "$(stat -c '%U %a' /var/lib/veestadesk-server/id_ed25519 2>/dev/null)" = "veestadesk 600" ] && ok "private key is owned by veestadesk, mode 0600" || bad "private key: $(stat -c '%U %a' /var/lib/veestadesk-server/id_ed25519 2>/dev/null)"
 if pgrep -u veestadesk -f veestadesk-hbbs >/dev/null && ! pgrep -u root -f "$P/bin/veestadesk-hbb" >/dev/null; then ok "servers run as the unprivileged user, not as root"; else bad "servers are not running as veestadesk"; fi
 "$P/deploy/status.sh" > "$WORK/status.log" 2>&1; grep -q "server public key:" "$WORK/status.log" && ok "status.sh reports versions and the public key" || bad "status.sh"
 "$P/deploy/configure.sh" --show > "$WORK/show.log" 2>&1; grep -q "Key = $(cat /var/lib/veestadesk-server/id_ed25519.pub)" "$WORK/show.log" && ok "configure.sh --show prints the client settings" || bad "configure.sh --show"
 "$P/deploy/logs.sh" -n 5 hbbs > "$WORK/logs.log" 2>&1 && grep -q "Start\|Listening\|Key:" "$WORK/logs.log" && ok "logs.sh shows the service log" || bad "logs.sh"
+
+echo "== client update files"
+UB="$WORK/ub"; mkdir -p "$UB/updates/releases/tag/9.9.9" "$UB/updates/releases/download/9.9.9"
+printf '{"version":"9.9.9","url":"http://127.0.0.1:21114/updates/releases/tag/9.9.9"}\n' > "$UB/updates/latest.json"
+echo '<html>9.9.9</html>' > "$UB/updates/releases/tag/9.9.9/index.html"
+echo '{}' > "$UB/updates/releases/download/9.9.9/veestadesk-update.json"
+echo 'sig' > "$UB/updates/releases/download/9.9.9/veestadesk-update.json.sig"
+head -c 3000000 /dev/urandom > "$UB/updates/releases/download/9.9.9/veestadesk-9.9.9-x86_64.msi"
+tar -C "$UB" -czf "$WORK/updates-bundle.tar.gz" updates
+"$P/deploy/publish-update.sh" "$WORK/updates-bundle.tar.gz" > "$WORK/publish.log" 2>&1 && ok "publish-update.sh published a bundle" || { bad "publish-update.sh failed"; cat "$WORK/publish.log"; }
+[ "$(stat -c '%U %a' /var/lib/veestadesk-server/updates/latest.json 2>/dev/null)" = "veestadesk 644" ] && ok "update files are owned by veestadesk, mode 0644" || bad "update files: $(stat -c '%U %a' /var/lib/veestadesk-server/updates/latest.json 2>/dev/null)"
+curl -fsS http://127.0.0.1:21114/updates/latest.json 2>/dev/null | grep -q '"9.9.9"' && ok "hbbs serves latest.json on TCP 21114" || bad "latest.json not served on 21114"
+curl -fsS -r 1000-1999 -o "$WORK/part" http://127.0.0.1:21114/updates/releases/download/9.9.9/veestadesk-9.9.9-x86_64.msi 2>/dev/null
+cmp -s "$WORK/part" <(tail -c +1001 "$UB/updates/releases/download/9.9.9/veestadesk-9.9.9-x86_64.msi" | head -c 1000) && ok "ranged download of an installer" || bad "ranged download"
+[ "$(curl -s -o /dev/null -w '%{http_code}' --path-as-is http://127.0.0.1:21114/updates/../id_ed25519)" = 404 ] && ok "path traversal on 21114 is refused" || bad "path traversal on 21114"
+"$P/deploy/publish-update.sh" "$WORK/updates-bundle.tar.gz" > /dev/null 2>&1 && bad "publish-update.sh overwrote a published version" || ok "publish-update.sh refuses to overwrite a published version"
+"$P/deploy/publish-update.sh" --list 2>&1 | grep -q "9\.9\.9 .*LATEST" && ok "publish-update.sh --list shows the release" || bad "publish-update.sh --list"
 
 echo "== backup"
 "$P/deploy/backup.sh" > "$WORK/backup.log" 2>&1 && ok "backup.sh succeeded" || { bad "backup.sh failed"; cat "$WORK/backup.log"; }
@@ -71,6 +88,7 @@ if [ -f "$BK" ]; then
   [ "$(stat -c %a "$BK")" = "600" ] && ok "backup archive is mode 0600" || bad "backup mode $(stat -c %a "$BK")"
   L="$(tar -tzf "$BK")"
   for f in etc/veestadesk-server.conf data/id_ed25519 data/id_ed25519.pub data/db_v2.sqlite3; do grep -q "veestadesk-server-backup/$f$" <<<"$L" && ok "backup contains $f" || bad "backup lacks $f"; done
+  grep -q "veestadesk-server-backup/data/updates" <<<"$L" && bad "backup includes the client update files" || ok "backup leaves out the client update files (data/updates)"
 else bad "no backup archive"; fi
 
 echo "== update (same release, exercises the replace path)"

@@ -1,7 +1,7 @@
 From e1e91510c0901407b8e2ef8a611dc350c20888ed Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 22:50:03 +0000
-Subject: [PATCH 3/6] Fix the branding self-test and cover the no-default rule
+Subject: [PATCH 3/8] Fix the branding self-test and cover the no-default rule
  for services
 
 The domain change rewrote the literal the self-test compared against, so

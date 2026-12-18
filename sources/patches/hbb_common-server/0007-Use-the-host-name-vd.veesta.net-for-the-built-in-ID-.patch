@@ -1,7 +1,7 @@
 From e8c6659b8ecfd5a271c69273918c51a3363c8973 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 19:17:29 +0000
-Subject: [PATCH 7/7] Use the host name vd.veesta.net for the built-in ID and
+Subject: [PATCH 7/9] Use the host name vd.veesta.net for the built-in ID and
  relay server
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>

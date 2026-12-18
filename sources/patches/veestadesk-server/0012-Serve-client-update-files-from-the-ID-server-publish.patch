@@ -1,0 +1,1314 @@
+From 5680ddc83fad23c19107cce5a84a44f3b5e6b0d9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 21:49:16 +0000
+Subject: [PATCH 12/12] Serve client update files from the ID server;
+ publish-update.sh
+
+veestadesk-hbbs answers read-only GET/HEAD requests for /updates/ on TCP
+port-2 (21114) from <data dir>/updates, so the clients' signed self-update
+needs no separate web server. publish-update.sh installs a release bundle
+atomically (latest.json switched last). Backups leave the update files out.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01X5SSBvBVHMaoQFPpm21pFS
+---
+ README.md                           |  78 +++-
+ deploy/linux/backup.sh              |  13 +-
+ deploy/linux/install.sh             |   4 +-
+ deploy/linux/publish-update.sh      | 325 +++++++++++++
+ deploy/linux/status.sh              |   3 +
+ deploy/linux/veestadesk-server.conf |   8 +-
+ libs/hbb_common                     |   2 +-
+ src/lib.rs                          |   1 +
+ src/main.rs                         |   8 +-
+ src/update_server.rs                | 701 ++++++++++++++++++++++++++++
+ 10 files changed, 1132 insertions(+), 11 deletions(-)
+ create mode 100755 deploy/linux/publish-update.sh
+ create mode 100644 src/update_server.rs
+
+diff --git a/README.md b/README.md
+index b925340..ea2cfb3 100644
+--- a/README.md
++++ b/README.md
+@@ -5,7 +5,7 @@ It consists of three programs:
+ 
+ | Program | Purpose | Default ports |
+ | --- | --- | --- |
+-| `veestadesk-hbbs` | **Veesta Desk ID / Rendezvous Server** — registers clients, brokers connections, helps with NAT traversal | TCP 21115, 21116, 21118; UDP 21116 |
++| `veestadesk-hbbs` | **Veesta Desk ID / Rendezvous Server** — registers clients, brokers connections, helps with NAT traversal | TCP 21115, 21116, 21118; UDP 21116; TCP 21114 (client update files, HTTP) |
+ | `veestadesk-hbbr` | **Veesta Desk Relay Server** — relays sessions that cannot connect directly | TCP 21117, 21119 |
+ | `veestadesk-utils` | **Veesta Desk Utilities** — key pair generation/validation and connection diagnostics | — |
+ 
+@@ -49,8 +49,9 @@ sudo deploy/linux/install.sh --bin-dir target/release
+ installs the binaries to `/opt/veestadesk-server/bin`, creates the unprivileged
+ service user `veestadesk`, writes `/etc/veestadesk-server/veestadesk-server.conf`
+ and enables `veestadesk-hbbs.service` and `veestadesk-hbbr.service`. Data (the
+-server key pair and the peer database) lives in `/var/lib/veestadesk-server`,
+-logs in `/var/log/veestadesk-server`.
++server key pair, the peer database and the published client update files in
++`updates/`) lives in `/var/lib/veestadesk-server`, logs in
++`/var/log/veestadesk-server`.
+ 
+ | Script (`deploy/linux/`) | Purpose |
+ | --- | --- |
+@@ -59,9 +60,10 @@ logs in `/var/log/veestadesk-server`.
+ | `start.sh`, `stop.sh`, `restart.sh` | control both services |
+ | `status.sh` | versions, service state, listening sockets, public key |
+ | `logs.sh` | show or follow the service logs |
+-| `backup.sh` | archive configuration, key pair and database |
++| `backup.sh` | archive configuration, key pair and database (`--with-updates` also archives the client update files) |
+ | `update.sh` | replace the binaries with a newer release, with rollback |
+ | `uninstall.sh` | remove the software (`--purge` also removes data) |
++| `publish-update.sh` | publish, list, remove or roll back client update releases |
+ 
+ Open the ports above in your firewall yourself; the scripts do not change
+ firewall rules or any other service.
+@@ -99,6 +101,74 @@ in the service environment, for example by adding them to
+ No version check or other "phone home" request is made unless the server was
+ built with an update service (`VEESTADESK_UPDATE_URL`).
+ 
++## Client update files
++
++`veestadesk-hbbs` also serves the Veesta Desk client self-update files, so the
++server needs no separate web server. It is a small read-only HTTP listener:
++
++- **Port:** TCP `PORT-2` of the ID server, i.e. **21114** by default (it follows
++  `-p`/`HBBS_PORT`), on all interfaces (IPv6 dual-stack, or IPv4), like the
++  other listeners. Plain HTTP; open TCP 21114 in the firewall.
++- **What:** the directory `updates/` in the working directory
++  (`/var/lib/veestadesk-server/updates` for the packaged install), at
++  `http://<server>:21114/updates/`:
++
++  ```text
++  /updates/latest.json                                   points to the current release
++  /updates/releases/tag/<X.Y.Z>/                         release page (index.html)
++  /updates/releases/download/<X.Y.Z>/veestadesk-update.json(.sig)
++  /updates/releases/download/<X.Y.Z>/<installers>
++  ```
++
++  Only `GET` and `HEAD` below `/updates/` are answered (other methods: 405);
++  everything else is 404. There are no directory listings; a directory URL
++  ending in `/` serves its `index.html`, without the `/` it is redirected
++  (308). Path segments may only contain letters, digits and `._~+-` and may
++  not start with a dot (hidden files, such as the publisher's work files, are
++  never served); `..` and encoded variants are refused, and files whose real
++  path (after resolving symlinks) is outside `updates/` are refused. Range
++  requests are supported, so interrupted downloads resume. `latest.json` and
++  the release pages are sent with `Cache-Control: no-cache`, files under
++  `releases/download/` with a one-year `immutable` lifetime.
++- **Option:** `--updates-dir DIR` (default `updates`, relative to the working
++  directory; also `updates-dir=` in `.env`/`-c` files). `--updates-dir none`
++  disables the listener; in the packaged install add it to `HBBS_EXTRA_ARGS`
++  in `/etc/veestadesk-server/veestadesk-server.conf`. The listener starts even
++  when the directory does not exist yet (everything is 404 until the first
++  release is published; no restart needed). If the port cannot be bound, a
++  warning is logged and the ID server keeps running without it.
++- **Logging:** one start-up line (`update files: serving ... on ...` or
++  `update files: disabled`); successful requests are logged at info level,
++  failed ones (404, 405) only at debug level.
++
++Publish a release bundle (a `.tar.gz` whose top directory is `updates/`, made
++by the client release tooling) with:
++
++```bash
++sudo /opt/veestadesk-server/deploy/publish-update.sh veestadesk-updates-1.2.3.tar.gz
++sudo /opt/veestadesk-server/deploy/publish-update.sh --sha256 <hex> https://example.com/bundle.tar.gz
++sudo /opt/veestadesk-server/deploy/publish-update.sh --list
++sudo /opt/veestadesk-server/deploy/publish-update.sh --set-latest 1.2.2   # stop offering 1.2.3
++sudo /opt/veestadesk-server/deploy/publish-update.sh --remove 1.2.0
++```
++
++The script checks the bundle before changing anything (only regular files and
++directories below `updates/`, no links, absolute paths or `..`; `latest.json`
++must name a release that is in the bundle or already published; every release
++has `veestadesk-update.json` and its `.sig`), refuses to overwrite a published
++version without `--replace`, installs the release directories first and
++switches `latest.json` last with an atomic rename, so clients never see a
++release whose files are incomplete. `--keep-latest` publishes without offering
++the release yet. Clients never downgrade: `--set-latest` to an older version
++only stops offering a broken release to clients that do not have it yet.
++
++**Everything in `updates/` is public.** The server does not authenticate the
++files; the clients verify them (Ed25519 signature of `veestadesk-update.json`,
++SHA-256 of every file) with a public key built into the client, so a tampered
++file is rejected but anyone can download them. Never put a signing key or any
++other secret there. `backup.sh` leaves `updates/` out unless `--with-updates`
++is given; re-publish the bundles instead.
++
+ ## Docker
+ 
+ Container images are not provided yet. The `docker/`, `docker-classic/` and
+diff --git a/deploy/linux/backup.sh b/deploy/linux/backup.sh
+index 2c70559..91039fb 100755
+--- a/deploy/linux/backup.sh
++++ b/deploy/linux/backup.sh
+@@ -1,8 +1,13 @@
+ #!/usr/bin/env bash
+ # Back up the Veesta Desk Server configuration and data (key pair, database).
+-#   sudo backup.sh [OUTPUT_DIR]
++#   sudo backup.sh [--with-updates] [OUTPUT_DIR]
+ # The archive contains the server's private key: keep it secret.
++# The published client update files (data dir updates/, often hundreds of MB)
++# are left out unless --with-updates is given; they can be re-published from
++# their release bundles with publish-update.sh.
+ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++WITH_UPDATES=0
++if [ "${1:-}" = "--with-updates" ]; then WITH_UPDATES=1; shift; fi
+ need_root
+ OUT_DIR="${1:-$BACKUP_DIR}"
+ STAMP="$(date -u +%Y%m%d-%H%M%S)"
+@@ -22,6 +27,12 @@ for f in "$DESTDIR$DATA_DIR"/*; do
+         cp -a "$f" "$WORK/veestadesk-server-backup/data/"
+       fi ;;
+     *.sqlite3-wal|*.sqlite3-shm) ;;
++    */updates)
++      if [ "$WITH_UPDATES" -eq 1 ]; then
++        cp -a "$f" "$WORK/veestadesk-server-backup/data/"
++      else
++        say "not included: $DATA_DIR/updates (client update files; use --with-updates to include them)"
++      fi ;;
+     *) cp -a "$f" "$WORK/veestadesk-server-backup/data/" ;;
+   esac
+ done
+diff --git a/deploy/linux/install.sh b/deploy/linux/install.sh
+index 9e8709d..7c049ed 100755
+--- a/deploy/linux/install.sh
++++ b/deploy/linux/install.sh
+@@ -6,12 +6,12 @@
+ #   /opt/veestadesk-server/bin      veestadesk-hbbs, veestadesk-hbbr, veestadesk-utils
+ #   /opt/veestadesk-server/deploy   these management scripts
+ #   /etc/veestadesk-server          veestadesk-server.conf
+-#   /var/lib/veestadesk-server      key pair and peer database
++#   /var/lib/veestadesk-server      key pair, peer database, updates/ (publish-update.sh)
+ #   /var/log/veestadesk-server      service logs
+ #
+ # The services run as the unprivileged system user "veestadesk". No firewall
+ # rule and no other service is touched; open the ports yourself:
+-#   TCP 21115-21119 and UDP 21116 (defaults).
++#   TCP 21114-21119 and UDP 21116 (defaults; 21114 = client update files).
+ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+ START=1; BIN_DIR=""
+ while [ $# -gt 0 ]; do
+diff --git a/deploy/linux/publish-update.sh b/deploy/linux/publish-update.sh
+new file mode 100755
+index 0000000..fd03a49
+--- /dev/null
++++ b/deploy/linux/publish-update.sh
+@@ -0,0 +1,325 @@
++#!/usr/bin/env bash
++# Publish Veesta Desk client releases for self-update. veestadesk-hbbs serves
++# /var/lib/veestadesk-server/updates/ read-only at
++# http://<server>:21114/updates/ (TCP port = HBBS_PORT - 2).
++#
++#   sudo publish-update.sh [--replace] [--keep-latest] [--sha256 HEX] BUNDLE.tar.gz|URL
++#   sudo publish-update.sh --list
++#   sudo publish-update.sh --remove X.Y.Z
++#   sudo publish-update.sh --set-latest X.Y.Z
++#
++# A bundle is a tar.gz whose top directory is updates/ with latest.json and
++# releases/{tag,download}/<X.Y.Z>/... It is checked before anything is changed;
++# latest.json is replaced last and atomically. --replace overwrites a version
++# that is already published; --keep-latest publishes without offering it yet.
++# --set-latest points latest.json back to an older release. Clients never
++# downgrade: this only stops offering a broken release to clients without it.
++# The files are public and are verified by the clients (signature): never put
++# secrets here. Env: UPDATES_DIR (default /var/lib/veestadesk-server/updates).
++source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
++UPDATES_DIR="${UPDATES_DIR:-$DATA_DIR/updates}"
++UPD="$DESTDIR$UPDATES_DIR"
++MODE=publish; REPLACE=0; KEEP_LATEST=0; SHA256=""; SOURCE=""; VER=""
++while [ $# -gt 0 ]; do
++  case "$1" in
++    --replace) REPLACE=1 ;;
++    --keep-latest) KEEP_LATEST=1 ;;
++    --sha256) [ $# -ge 2 ] || fail "--sha256 needs a value"; SHA256="$2"; shift ;;
++    --list) MODE=list ;;
++    --remove) [ $# -ge 2 ] || fail "--remove needs a version"; MODE=remove; VER="$2"; shift ;;
++    --set-latest) [ $# -ge 2 ] || fail "--set-latest needs a version"; MODE=set-latest; VER="$2"; shift ;;
++    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
++    -*) fail "unknown option: $1" ;;
++    *) [ -z "$SOURCE" ] || fail "only one bundle at a time"; SOURCE="$1" ;;
++  esac; shift
++done
++
++# --- helpers ------------------------------------------------------------------
++SEG='[A-Za-z0-9_~+-][A-Za-z0-9._~+-]*'   # same rule as the server: no dot files
++valid_version() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._~+-]*$ ]] && [ "${#1}" -le 64 ]; }
++
++json_url() { # FILE -> the "url" string of a JSON object; non-zero if invalid
++  if command -v python3 >/dev/null 2>&1; then
++    python3 -I -c 'import json, sys
++d = json.load(open(sys.argv[1], encoding="utf-8"))
++u = d.get("url") if isinstance(d, dict) else None
++if not isinstance(u, str) or not u:
++    sys.exit(2)
++print(u)' "$1" 2>/dev/null
++  elif command -v jq >/dev/null 2>&1; then
++    jq -er 'if type == "object" and (.url | type) == "string" and .url != "" then .url else error("no url") end' "$1" 2>/dev/null
++  else
++    fail "python3 or jq is needed to check latest.json"
++  fi
++}
++
++url_version() { # URL -> X.Y.Z (the part after releases/tag/, else the last segment)
++  local u="${1%%[?#]*}"; u="${u%/}"
++  case "$u" in */releases/tag/*) u="${u##*/releases/tag/}" ;; *) u="${u##*/}" ;; esac
++  printf '%s\n' "$u"
++}
++
++latest_version() { # version latest.json currently points to (empty if none)
++  local u
++  [ -f "$UPD/latest.json" ] || return 0
++  u="$(json_url "$UPD/latest.json")" || { echo "?"; return 0; }
++  url_version "$u"
++}
++
++update_port() {
++  local p=""
++  [ -r "$DESTDIR$CONF_FILE" ] && p="$(sed -n 's/^HBBS_PORT=\([0-9][0-9]*\).*/\1/p' "$DESTDIR$CONF_FILE" | tail -1)"
++  echo $(( ${p:-21116} - 2 ))
++}
++
++check_conf() {
++  if [ -r "$DESTDIR$CONF_FILE" ] && grep -Eq '^HBBS_EXTRA_ARGS=.*--updates-dir' "$DESTDIR$CONF_FILE"; then
++    say "note: HBBS_EXTRA_ARGS sets --updates-dir; this script uses $UPDATES_DIR (set UPDATES_DIR to match)"
++  fi
++}
++
++fix_owner() { # PATH... : service account owns the tree (real installs only)
++  if [ -z "$DESTDIR" ] && getent passwd "$SVC_USER" >/dev/null 2>&1; then
++    chown -R "$SVC_USER:$SVC_GROUP" "$@"
++  fi
++}
++
++ensure_tree() {
++  install -d -m 0755 "$UPD" "$UPD/releases" "$UPD/releases/tag" "$UPD/releases/download" "$UPD/.latest"
++  fix_owner "$UPD"
++}
++
++take_lock() {
++  if command -v flock >/dev/null 2>&1; then
++    exec 9>"$DESTDIR$DATA_DIR/.publish-update.lock"
++    flock -n 9 || fail "another publish-update.sh is running"
++  fi
++}
++
++new_work() {
++  WORK="$(mktemp -d "$DESTDIR$DATA_DIR/.publish-update.XXXXXX")" || fail "cannot create a work directory in $DATA_DIR"
++  trap 'rm -rf "$WORK"' EXIT
++}
++
++atomic_latest() { # FILE : replace latest.json in one rename
++  install -m 0644 "$1" "$UPD/.latest.json.new"
++  fix_owner "$UPD/.latest.json.new"
++  mv -f "$UPD/.latest.json.new" "$UPD/latest.json"
++}
++
++print_urls() { # VERSION
++  local base; base="http://<server>:$(update_port)/updates"
++  say "  $base/latest.json  (points to $(latest_version))"
++  say "  $base/releases/tag/$1/"
++  if [ -d "$UPD/releases/download/$1" ]; then
++    local f
++    for f in "$UPD/releases/download/$1"/*; do
++      if [ -f "$f" ]; then say "  $base/releases/download/$1/$(basename "$f")"; fi
++    done
++  fi
++}
++
++port_reminder() {
++  say "clients download over plain HTTP: TCP $(update_port) must be reachable from the clients (open it in the firewall)"
++}
++
++# --- list ---------------------------------------------------------------------
++do_list() {
++  [ -d "$UPD" ] || { say "nothing published ($UPDATES_DIR does not exist)"; return 0; }
++  [ -r "$UPD" ] && [ -x "$UPD" ] || fail "cannot read $UPDATES_DIR (try: sudo $0 --list)"
++  local cur v; cur="$(latest_version)"
++  if [ -f "$UPD/latest.json" ]; then
++    say "latest.json -> ${cur:-?}  ($(json_url "$UPD/latest.json" || echo 'invalid JSON'))"
++  else
++    say "latest.json: none (clients are offered no update)"
++  fi
++  local vers
++  vers="$( { ls -1 "$UPD/releases/download" 2>/dev/null; ls -1 "$UPD/releases/tag" 2>/dev/null; } | sort -uV)"
++  [ -n "$vers" ] || { say "no releases published"; return 0; }
++  say "published releases:"
++  for v in $vers; do
++    local d="$UPD/releases/download/$v" notes=() n size
++    n="$(find "$d" -type f 2>/dev/null | wc -l)"
++    size="$(du -sh "$d" 2>/dev/null | cut -f1)"
++    if [ "$v" = "$cur" ]; then notes+=("LATEST"); fi
++    if ! [ -f "$d/veestadesk-update.json" ] || ! [ -f "$d/veestadesk-update.json.sig" ]; then notes+=("manifest or signature MISSING"); fi
++    if ! [ -f "$UPD/releases/tag/$v/index.html" ]; then notes+=("no release page"); fi
++    if ! [ -f "$UPD/.latest/$v.json" ]; then notes+=("--set-latest not possible"); fi
++    printf '    %-16s %3s files %6s  %s\n' "$v" "$n" "${size:-0}" "${notes[*]:-}"
++  done
++}
++
++# --- remove -------------------------------------------------------------------
++do_remove() {
++  valid_version "$VER" || fail "invalid version: $VER"
++  [ -e "$UPD/releases/download/$VER" ] || [ -e "$UPD/releases/tag/$VER" ] || fail "version $VER is not published"
++  [ "$(latest_version)" != "$VER" ] || fail "latest.json points to $VER; publish or --set-latest another version first"
++  take_lock; new_work
++  local k
++  for k in tag download; do
++    if [ -e "$UPD/releases/$k/$VER" ]; then mv "$UPD/releases/$k/$VER" "$WORK/$k"; fi
++  done
++  rm -f "$UPD/.latest/$VER.json"
++  say "removed version $VER"
++}
++
++# --- set-latest ---------------------------------------------------------------
++do_set_latest() {
++  valid_version "$VER" || fail "invalid version: $VER"
++  local d="$UPD/releases/download/$VER" saved="$UPD/.latest/$VER.json"
++  [ -f "$d/veestadesk-update.json" ] && [ -f "$d/veestadesk-update.json.sig" ] || fail "version $VER is not published (see --list)"
++  [ -f "$saved" ] || fail "no saved latest.json for $VER (kept only for releases published with this script); publish its bundle again with --replace"
++  take_lock
++  atomic_latest "$saved"
++  say "latest.json now points to $VER"
++  say "note: clients never downgrade; clients that already installed a newer version keep it"
++  print_urls "$VER"
++}
++
++# --- publish ------------------------------------------------------------------
++do_publish() {
++  [ -n "$SOURCE" ] || fail "no bundle given (see --help)"
++  local tv; tv="$(tar --version 2>/dev/null || true)"
++  [[ "$tv" == *"GNU tar"* ]] || fail "GNU tar is required"
++  [ -d "$DESTDIR$DATA_DIR" ] || fail "$DATA_DIR does not exist; run install.sh first"
++  take_lock; new_work
++  local bundle="$WORK/bundle.tar.gz"
++  if [[ "$SOURCE" =~ ^https?:// ]]; then
++    say "downloading $SOURCE"
++    if command -v curl >/dev/null 2>&1; then
++      curl -fL --proto '=http,https' --retry 3 -o "$bundle" "$SOURCE" || fail "download failed"
++    elif command -v wget >/dev/null 2>&1; then
++      wget -q -O "$bundle" "$SOURCE" || fail "download failed"
++    else
++      fail "curl or wget is needed to download a bundle"
++    fi
++  else
++    [ -f "$SOURCE" ] || fail "bundle not found: $SOURCE"
++    bundle="$SOURCE"
++  fi
++  if [ -n "$SHA256" ]; then
++    [[ "$SHA256" =~ ^[0-9A-Fa-f]{64}$ ]] || fail "--sha256 needs 64 hex digits"
++    local have; have="$(sha256sum "$bundle" | cut -d' ' -f1)"
++    [ "$have" = "${SHA256,,}" ] || fail "SHA-256 mismatch: expected ${SHA256,,}, got $have"
++    say "SHA-256 verified"
++  fi
++
++  # 1. Check the archive listing: only regular files and directories with
++  #    safe names, all under updates/.
++  tar --numeric-owner -tvzf "$bundle" > "$WORK/list-v" 2>/dev/null || fail "not a readable tar.gz archive: $SOURCE"
++  tar -tzf "$bundle" > "$WORK/list" 2> "$WORK/list.err" || fail "not a readable tar.gz archive: $SOURCE"
++  if grep -qi 'leading' "$WORK/list.err"; then fail "the archive contains absolute paths"; fi
++  [ -s "$WORK/list" ] || fail "the archive is empty"
++  [ "$(wc -l < "$WORK/list-v")" = "$(wc -l < "$WORK/list")" ] || fail "the archive has unusual file names"
++  local mode rest
++  while read -r mode rest; do
++    case "$mode" in
++      -*|d*) ;;
++      *) fail "the archive contains a link, device or other special file: ${rest##* }" ;;
++    esac
++  done < "$WORK/list-v"
++  local name n latest_member="" dl_vers=() tag_vers=() files=()
++  while IFS= read -r name; do
++    n="${name#./}"; n="${n%/}"
++    [ -z "$n" ] || [ "$n" = "." ] && continue
++    if ! [[ "$n" =~ ^updates(/$SEG)*$ ]]; then
++      fail "unsafe or unexpected path in the archive: $name (only updates/... with letters, digits and ._~+- ; no absolute paths, '..' or dot files)"
++    fi
++    case "$n" in
++      updates|updates/releases|updates/releases/tag|updates/releases/download) ;;
++      updates/latest.json) latest_member="$name" ;;
++      updates/releases/download/*/*|updates/releases/tag/*/*) files+=("$n") ;;
++      updates/releases/download/*) n="${n#updates/releases/download/}"; valid_version "$n" || fail "invalid version directory: $name"; dl_vers+=("$n") ;;
++      updates/releases/tag/*) n="${n#updates/releases/tag/}"; valid_version "$n" || fail "invalid version directory: $name"; tag_vers+=("$n") ;;
++      *) fail "unexpected entry (a bundle holds only updates/latest.json and updates/releases/...): $name" ;;
++    esac
++  done < "$WORK/list"
++  # Versions also follow from files whose directory entry is not listed.
++  local f v
++  for f in "${files[@]}"; do
++    v="${f#updates/releases/*/}"; v="${v%%/*}"
++    valid_version "$v" || fail "invalid version directory in: $f"
++    case "$f" in
++      updates/releases/download/*) dl_vers+=("$v") ;;
++      updates/releases/tag/*) tag_vers+=("$v") ;;
++    esac
++  done
++  local files_str dl_str
++  files_str="$(printf '%s\n' "${files[@]}")"
++  mapfile -t dl_vers < <(printf '%s\n' "${dl_vers[@]}" | sed '/^$/d' | sort -uV)
++  mapfile -t tag_vers < <(printf '%s\n' "${tag_vers[@]}" | sed '/^$/d' | sort -uV)
++  local all_vers; mapfile -t all_vers < <(printf '%s\n' "${dl_vers[@]}" "${tag_vers[@]}" | sed '/^$/d' | sort -uV)
++  [ -n "$latest_member" ] || fail "the bundle has no updates/latest.json"
++  for v in "${dl_vers[@]}"; do
++    for f in veestadesk-update.json veestadesk-update.json.sig; do
++      grep -qxF -- "updates/releases/download/$v/$f" <<<"$files_str" || fail "release $v lacks $f"
++    done
++  done
++  for v in "${tag_vers[@]}"; do
++    grep -qxF -- "updates/releases/tag/$v/index.html" <<<"$files_str" || say "warning: release page releases/tag/$v/ has no index.html"
++  done
++
++  # 2. latest.json must be JSON with a url naming a release that will exist.
++  tar -xzOf "$bundle" "$latest_member" > "$WORK/latest.json" 2>/dev/null || fail "cannot read $latest_member"
++  local url lv
++  url="$(json_url "$WORK/latest.json")" || fail "updates/latest.json is not a JSON object with a \"url\" string"
++  lv="$(url_version "$url")"
++  valid_version "$lv" || fail "cannot read a version from the url in latest.json: $url"
++  dl_str="$(printf '%s\n' "${dl_vers[@]}")"
++  if ! grep -qxF -- "$lv" <<<"$dl_str" \
++     && ! { [ -f "$UPD/releases/download/$lv/veestadesk-update.json" ] && [ -f "$UPD/releases/download/$lv/veestadesk-update.json.sig" ]; }; then
++    fail "latest.json points to $lv, which is neither in the bundle nor already published"
++  fi
++
++  # 3. Refuse to overwrite published versions unless --replace.
++  local clash=()
++  for v in "${all_vers[@]}"; do
++    if [ -e "$UPD/releases/download/$v" ] || [ -e "$UPD/releases/tag/$v" ]; then clash+=("$v"); fi
++  done
++  if [ "${#clash[@]}" -gt 0 ] && [ "$REPLACE" -eq 0 ]; then
++    fail "already published: ${clash[*]} (use --replace to overwrite; a new version number is better, clients and caches may hold the old files)"
++  fi
++  local cur; cur="$(latest_version)"
++  if [ "$KEEP_LATEST" -eq 0 ] && [ -n "$cur" ] && [ "$cur" != "?" ] && [ "$cur" != "$lv" ] \
++     && [ "$(printf '%s\n%s\n' "$cur" "$lv" | sort -V | tail -1)" = "$cur" ]; then
++    say "warning: latest.json moves back from $cur to $lv; clients never downgrade"
++  fi
++
++  # 4. Extract next to the published tree (same filesystem) and check again.
++  mkdir "$WORK/x"
++  tar --no-same-owner --no-same-permissions -xzf "$bundle" -C "$WORK/x" || fail "extraction failed"
++  [ -z "$(find "$WORK/x" -mindepth 1 ! -type f ! -type d -print -quit)" ] || fail "the archive contains special files"
++  [ "$(ls -A "$WORK/x")" = "updates" ] || fail "the archive has entries outside updates/"
++  find "$WORK/x" -type d -exec chmod 0755 {} +
++  find "$WORK/x" -type f -exec chmod 0644 {} +
++  fix_owner "$WORK/x"
++
++  # 5. Move the release directories into place, then save and switch latest.json.
++  ensure_tree
++  local k
++  for v in "${all_vers[@]}"; do
++    for k in tag download; do
++      [ -d "$WORK/x/updates/releases/$k/$v" ] || continue
++      if [ -e "$UPD/releases/$k/$v" ]; then mv "$UPD/releases/$k/$v" "$WORK/old-$k-$v"; fi
++      mv "$WORK/x/updates/releases/$k/$v" "$UPD/releases/$k/$v"
++    done
++  done
++  install -m 0644 "$WORK/latest.json" "$UPD/.latest/$lv.json.new"
++  fix_owner "$UPD/.latest/$lv.json.new"
++  mv -f "$UPD/.latest/$lv.json.new" "$UPD/.latest/$lv.json"
++  say "published: ${all_vers[*]}"
++  if [ "$KEEP_LATEST" -eq 1 ]; then
++    say "latest.json unchanged (--keep-latest); offer $lv later with: $0 --set-latest $lv"
++  else
++    atomic_latest "$WORK/latest.json"
++    say "latest.json now points to $lv"
++  fi
++  print_urls "$lv"
++}
++
++case "$MODE" in
++  list) check_conf; do_list ;;
++  remove) need_root; do_remove ;;
++  set-latest) need_root; check_conf; do_set_latest; port_reminder ;;
++  publish) need_root; check_conf; do_publish; port_reminder ;;
++esac
+diff --git a/deploy/linux/status.sh b/deploy/linux/status.sh
+index 6e50265..e67c540 100755
+--- a/deploy/linux/status.sh
++++ b/deploy/linux/status.sh
+@@ -17,3 +17,6 @@ if command -v ss >/dev/null 2>&1; then
+   ss -H -tulnp 2>/dev/null | grep -E 'veestadesk-hbb' | sed 's/^/    /' || say "    (none)"
+ fi
+ if key="$(public_key 2>/dev/null)"; then say "server public key: $key"; fi
++if [ -f "$DESTDIR$DATA_DIR/updates/latest.json" ]; then
++  say "client update files: published (details: $SCRIPT_DIR/publish-update.sh --list)"
++fi
+diff --git a/deploy/linux/veestadesk-server.conf b/deploy/linux/veestadesk-server.conf
+index 95243ff..1baf24e 100644
+--- a/deploy/linux/veestadesk-server.conf
++++ b/deploy/linux/veestadesk-server.conf
+@@ -3,8 +3,12 @@
+ # EnvironmentFile syntax: NAME=value, no quotes needed, no shell expansion).
+ # Apply changes with:  /opt/veestadesk-server/deploy/restart.sh
+ 
+-# TCP/UDP port of the ID/rendezvous server. It also uses PORT-1 (NAT test)
+-# and PORT+2 (WebSocket), i.e. 21115-21116 and 21118 by default.
++# TCP/UDP port of the ID/rendezvous server. It also uses PORT-1 (NAT test),
++# PORT+2 (WebSocket) and PORT-2 (HTTP, client update files, read-only),
++# i.e. TCP 21114-21116 and 21118 by default.
++# Client update files: /var/lib/veestadesk-server/updates, published with
++# /opt/veestadesk-server/deploy/publish-update.sh; add "--updates-dir none" to
++# HBBS_EXTRA_ARGS to stop serving them.
+ HBBS_PORT=21116
+ 
+ # TCP port of the relay server. It also uses PORT+2 (WebSocket), 21119 by default.
+diff --git a/libs/hbb_common b/libs/hbb_common
+index e8c6659..43f9a99 160000
+--- a/libs/hbb_common
++++ b/libs/hbb_common
+@@ -1 +1 @@
+-Subproject commit e8c6659b8ecfd5a271c69273918c51a3363c8973
++Subproject commit 43f9a9965a88cca981dc36483155d8dc26e0ee36
+diff --git a/src/lib.rs b/src/lib.rs
+index 8da29a2..a7ad56b 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,6 +1,7 @@
+ mod rendezvous_server;
+ pub use rendezvous_server::*;
+ pub mod common;
++pub mod update_server;
+ mod database;
+ mod peer;
+ mod version;
+diff --git a/src/main.rs b/src/main.rs
+index e751543..2fb9d26 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -6,6 +6,7 @@ use hbb_common::{bail, config::RENDEZVOUS_PORT, ResultType};
+ use veestadesk_server::{common::*, *};
+ 
+ const RMEM: usize = 0;
++const UPDATES_DIR: &str = update_server::DEFAULT_DIR;
+ 
+ fn main() -> ResultType<()> {
+     let _logger = Logger::try_with_env_or_str("info")?
+@@ -22,7 +23,8 @@ fn main() -> ResultType<()> {
+         -r, --relay-servers=[HOST] 'Sets the default relay servers, separated by comma'
+         -M, --rmem=[NUMBER(default={RMEM})] 'Sets UDP recv buffer size, set system rmem_max first, e.g., sudo sysctl -w net.core.rmem_max=52428800. vi /etc/sysctl.conf, net.core.rmem_max=52428800, sudo sysctl –p'
+         , --mask=[MASK] 'Determine if the connection comes from LAN, e.g. 192.168.0.0/16'
+-        -k, --key=[KEY] 'Only allow the client with the same key'",
++        -k, --key=[KEY] 'Only allow the client with the same key'
++        , --updates-dir=[DIR(default={UPDATES_DIR})] 'Serves the client update files in DIR over HTTP on TCP port PORT-2 (21114 by default), read-only; none disables it'",
+     );
+     init_args(
+         &args,
+@@ -36,6 +38,10 @@ fn main() -> ResultType<()> {
+     let rmem = get_arg("rmem").parse::<usize>().unwrap_or(RMEM);
+     let serial: i32 = get_arg("serial").parse().unwrap_or(0);
+     crate::common::check_software_update();
++    update_server::spawn(
++        update_server::configured_dir(&get_arg_or("updates-dir", UPDATES_DIR.to_owned())),
++        update_server::port_for(port),
++    );
+     RendezvousServer::start(port, serial, &get_arg_or("key", "-".to_owned()), rmem)?;
+     Ok(())
+ }
+diff --git a/src/update_server.rs b/src/update_server.rs
+new file mode 100644
+index 0000000..7841ed4
+--- /dev/null
++++ b/src/update_server.rs
+@@ -0,0 +1,701 @@
++//! Read-only HTTP listener that serves the Veesta Desk client self-update
++//! files, so that the ID server host needs no separate web server.
++//!
++//! URL layout (`http://<server>:<id port - 2>/updates/...`, 21114 by default)
++//! maps 1:1 onto `<updates dir>/...`:
++//!
++//! ```text
++//! /updates/latest.json
++//! /updates/releases/tag/<X.Y.Z>/index.html
++//! /updates/releases/download/<X.Y.Z>/veestadesk-update.json(.sig)
++//! /updates/releases/download/<X.Y.Z>/<installers>
++//! ```
++//!
++//! The files are public. Their integrity is enforced by the clients (Ed25519
++//! signature over the manifest, SHA-256 per file), so this listener only has to
++//! hand out bytes; it never writes anything. Only GET and HEAD under
++//! `/updates/` are served, there are no directory listings, every path segment
++//! is restricted to `[A-Za-z0-9._~+-]` and may not start with a dot, and a file
++//! is only served if its canonical path (symlinks resolved) lies inside the
++//! updates directory.
++
++use axum::{
++    body::Body,
++    extract::ConnectInfo,
++    http::{header, HeaderValue, Method, Request, StatusCode},
++    middleware::{self, Next},
++    response::{IntoResponse, Response},
++    routing::get_service,
++    Router,
++};
++use hbb_common::{log, tokio, ResultType};
++use std::{
++    net::SocketAddr,
++    path::{Path, PathBuf},
++    sync::Arc,
++};
++use tower_http::services::ServeDir;
++
++/// URL prefix under which the update tree is served.
++pub const URL_PREFIX: &str = "/updates";
++/// Default of `--updates-dir`, relative to the working (data) directory.
++pub const DEFAULT_DIR: &str = "updates";
++
++const CACHE_IMMUTABLE: &str = "public, max-age=31536000, immutable";
++const CACHE_NONE: &str = "no-cache";
++
++/// Port of the update listener for a given ID server port (21116 -> 21114).
++pub fn port_for(id_port: i32) -> i32 {
++    id_port - 2
++}
++
++/// Interprets the `--updates-dir` value: empty or `none` disables the listener.
++pub fn configured_dir(value: &str) -> Option<PathBuf> {
++    let v = value.trim();
++    if v.is_empty() || v.eq_ignore_ascii_case("none") {
++        None
++    } else {
++        Some(PathBuf::from(v))
++    }
++}
++
++/// Starts the listener on its own thread and runtime. Never fails the caller:
++/// if the port cannot be bound a warning is logged and the thread ends, the ID
++/// server keeps running. Returns `None` when the listener is disabled.
++pub fn spawn(dir: Option<PathBuf>, port: i32) -> Option<std::thread::JoinHandle<()>> {
++    let dir = match dir {
++        Some(dir) => dir,
++        None => {
++            log::info!("update files: disabled (--updates-dir none)");
++            return None;
++        }
++    };
++    let dir = if dir.is_absolute() {
++        dir
++    } else {
++        std::env::current_dir().map(|c| c.join(&dir)).unwrap_or(dir)
++    };
++    let res = std::thread::Builder::new()
++        .name("update-files".to_owned())
++        .spawn(move || {
++            let rt = match tokio::runtime::Builder::new_multi_thread()
++                .worker_threads(2)
++                .thread_name("update-files")
++                .enable_all()
++                .build()
++            {
++                Ok(rt) => rt,
++                Err(err) => {
++                    log::warn!("update files: not served, cannot start runtime: {}", err);
++                    return;
++                }
++            };
++            rt.block_on(async move {
++                let listener = match bind(port).await {
++                    Ok(l) => l,
++                    Err(err) => {
++                        log::warn!(
++                            "update files: not served, cannot listen on tcp :{}: {} (the ID server keeps running; free the port or pass --updates-dir none)",
++                            port,
++                            err
++                        );
++                        return;
++                    }
++                };
++                if let Err(err) = serve(listener, dir).await {
++                    log::warn!("update files: listener stopped: {}", err);
++                }
++            });
++        });
++    match res {
++        Ok(h) => Some(h),
++        Err(err) => {
++            log::warn!("update files: not served, cannot start thread: {}", err);
++            None
++        }
++    }
++}
++
++/// Binds the update port on all interfaces exactly like the other hbbs TCP
++/// listeners (IPv6 dual-stack, falling back to IPv4).
++pub async fn bind(port: i32) -> ResultType<std::net::TcpListener> {
++    if !(0..=65535).contains(&port) {
++        hbb_common::bail!("invalid port {}", port);
++    }
++    let l = hbb_common::tcp::listen_any(port as u16).await?;
++    Ok(l.into_std()?)
++}
++
++/// Serves `dir` on `listener` until the process ends.
++pub async fn serve(listener: std::net::TcpListener, dir: PathBuf) -> ResultType<()> {
++    let addr = listener.local_addr()?;
++    log::info!(
++        "update files: serving {} on {} (http://<this host>:{}{}/)",
++        dir.display(),
++        addr,
++        addr.port(),
++        URL_PREFIX
++    );
++    if !dir.is_dir() {
++        log::info!(
++            "update files: {} does not exist yet; everything is 404 until a release is published",
++            dir.display()
++        );
++    }
++    axum::Server::from_tcp(listener)?
++        .serve(router(dir).into_make_service_with_connect_info::<SocketAddr>())
++        .await?;
++    Ok(())
++}
++
++fn router(root: PathBuf) -> Router {
++    let root = Arc::new(root);
++    let files = get_service(ServeDir::new(&*root).append_index_html_on_directories(false))
++        .handle_error(|err: std::io::Error| async move {
++            log::warn!("update files: read error: {}", err);
++            StatusCode::INTERNAL_SERVER_ERROR
++        });
++    Router::new()
++        .fallback(files)
++        .layer(middleware::from_fn(move |req: Request<Body>, next: Next<Body>| {
++            let root = root.clone();
++            async move { access_log(root, req, next).await }
++        }))
++}
++
++async fn access_log(root: Arc<PathBuf>, req: Request<Body>, next: Next<Body>) -> Response {
++    let peer = req
++        .extensions()
++        .get::<ConnectInfo<SocketAddr>>()
++        .map(|c| c.0.to_string())
++        .unwrap_or_else(|| "-".to_owned());
++    let method = req.method().clone();
++    let path = req.uri().path().to_owned();
++    let range = req
++        .headers()
++        .get(header::RANGE)
++        .and_then(|v| v.to_str().ok())
++        .map(|v| format!(" range={}", v))
++        .unwrap_or_default();
++    let res = handle(&root, req, next).await;
++    let status = res.status();
++    let len = res
++        .headers()
++        .get(header::CONTENT_LENGTH)
++        .and_then(|v| v.to_str().ok())
++        .unwrap_or("-")
++        .to_owned();
++    // Successful requests are rare (latest.json once per client start,
++    // installers once per update); errors (scanners, typos) go to debug so
++    // that they cannot flood the log.
++    if status.is_success() || status.is_redirection() {
++        log::info!(
++            "update files: {} \"{} {}\"{} {} {}",
++            peer,
++            method,
++            path,
++            range,
++            status.as_u16(),
++            len
++        );
++    } else {
++        log::debug!(
++            "update files: {} \"{} {}\"{} {}",
++            peer,
++            method,
++            path,
++            range,
++            status.as_u16()
++        );
++    }
++    res
++}
++
++fn not_found() -> Response {
++    (StatusCode::NOT_FOUND, "Not Found\n").into_response()
++}
++
++/// Splits a request path below `/updates/` into validated, decoded segments.
++/// Returns the segments and whether the path ended with a slash.
++fn parse_path(path: &str) -> Option<(Vec<String>, bool)> {
++    let rest = path.strip_prefix(URL_PREFIX)?;
++    if rest.is_empty() {
++        // "/updates": a directory without its trailing slash.
++        return Some((vec![], false));
++    }
++    let rest = rest.strip_prefix('/')?;
++    let trailing = rest.is_empty() || rest.ends_with('/');
++    let rest = rest.strip_suffix('/').unwrap_or(rest);
++    let mut segments = vec![];
++    if !rest.is_empty() {
++        for raw in rest.split('/') {
++            let seg = percent_decode(raw)?;
++            if !valid_segment(&seg) {
++                return None;
++            }
++            segments.push(seg);
++        }
++    }
++    Some((segments, trailing))
++}
++
++fn valid_segment(s: &str) -> bool {
++    !s.is_empty()
++        && !s.starts_with('.')
++        && s.len() <= 255
++        && s
++            .bytes()
++            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'~' | b'+'))
++}
++
++fn percent_decode(s: &str) -> Option<String> {
++    let b = s.as_bytes();
++    let mut out = Vec::with_capacity(b.len());
++    let mut i = 0;
++    while i < b.len() {
++        if b[i] == b'%' {
++            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
++            out.push(u8::from_str_radix(hex, 16).ok()?);
++            i += 3;
++        } else {
++            out.push(b[i]);
++            i += 1;
++        }
++    }
++    String::from_utf8(out).ok()
++}
++
++fn content_type(name: &str) -> &'static str {
++    let ext = Path::new(name)
++        .extension()
++        .and_then(|e| e.to_str())
++        .unwrap_or("")
++        .to_ascii_lowercase();
++    match ext.as_str() {
++        "json" => "application/json",
++        "html" | "htm" => "text/html; charset=utf-8",
++        "txt" | "md" => "text/plain; charset=utf-8",
++        "css" => "text/css; charset=utf-8",
++        "svg" => "image/svg+xml",
++        "png" => "image/png",
++        "ico" => "image/x-icon",
++        // Installers (.exe, .msi, ...), signatures (.sig) and anything else.
++        _ => "application/octet-stream",
++    }
++}
++
++fn cache_control(rel: &str) -> &'static str {
++    if rel.starts_with("releases/download/") {
++        CACHE_IMMUTABLE
++    } else {
++        // latest.json must be seen at once when a release is published; the
++        // human-readable tag pages are small, so no caching either.
++        CACHE_NONE
++    }
++}
++
++async fn handle(root: &Path, mut req: Request<Body>, next: Next<Body>) -> Response {
++    if req.method() != Method::GET && req.method() != Method::HEAD {
++        let mut res = (StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed\n").into_response();
++        res.headers_mut()
++            .insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
++        return res;
++    }
++    let raw_path = req.uri().path().to_owned();
++    let (mut segments, trailing) = match parse_path(&raw_path) {
++        Some(x) => x,
++        None => return not_found(),
++    };
++    let mut fs_path = root.to_path_buf();
++    fs_path.extend(segments.iter());
++    let meta = match tokio::fs::metadata(&fs_path).await {
++        Ok(m) => m,
++        Err(_) => return not_found(),
++    };
++    if meta.is_dir() {
++        if !trailing {
++            // Redirect so that relative links in index.html resolve correctly.
++            let location = format!("{}/", raw_path);
++            return match HeaderValue::from_str(&location) {
++                Ok(v) => {
++                    let mut res = StatusCode::PERMANENT_REDIRECT.into_response();
++                    res.headers_mut().insert(header::LOCATION, v);
++                    res
++                }
++                Err(_) => not_found(),
++            };
++        }
++        segments.push("index.html".to_owned());
++        fs_path.push("index.html");
++    } else if trailing {
++        return not_found();
++    }
++    // Symlinks must not lead outside the tree.
++    let (canon_root, canon) = match (
++        tokio::fs::canonicalize(root).await,
++        tokio::fs::canonicalize(&fs_path).await,
++    ) {
++        (Ok(r), Ok(p)) => (r, p),
++        _ => return not_found(),
++    };
++    if !canon.starts_with(&canon_root) {
++        log::warn!(
++            "update files: refused {} (resolves outside {})",
++            fs_path.display(),
++            canon_root.display()
++        );
++        return not_found();
++    }
++    match tokio::fs::metadata(&canon).await {
++        Ok(m) if m.is_file() => {}
++        _ => return not_found(),
++    }
++    let rel = segments.join("/");
++    match format!("/{}", rel).parse() {
++        Ok(uri) => *req.uri_mut() = uri,
++        Err(_) => return not_found(),
++    }
++    let mut res = next.run(req).await;
++    let status = res.status();
++    if status.is_success() || status == StatusCode::NOT_MODIFIED {
++        let h = res.headers_mut();
++        let name = segments.last().map(|s| s.as_str()).unwrap_or("");
++        h.insert(
++            header::CONTENT_TYPE,
++            HeaderValue::from_static(content_type(name)),
++        );
++        h.insert(
++            header::CACHE_CONTROL,
++            HeaderValue::from_static(cache_control(&rel)),
++        );
++        h.insert(
++            header::X_CONTENT_TYPE_OPTIONS,
++            HeaderValue::from_static("nosniff"),
++        );
++    }
++    res
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use hbb_common::tokio::{
++        self,
++        io::{AsyncReadExt, AsyncWriteExt},
++        net::TcpStream,
++    };
++
++    struct TempDir(PathBuf);
++    impl TempDir {
++        fn new(tag: &str) -> Self {
++            let p = std::env::temp_dir().join(format!(
++                "veesta-update-test-{}-{}-{}",
++                tag,
++                std::process::id(),
++                std::time::SystemTime::now()
++                    .duration_since(std::time::UNIX_EPOCH)
++                    .unwrap()
++                    .as_nanos()
++            ));
++            std::fs::create_dir_all(&p).unwrap();
++            TempDir(p)
++        }
++    }
++    impl Drop for TempDir {
++        fn drop(&mut self) {
++            std::fs::remove_dir_all(&self.0).ok();
++        }
++    }
++
++    struct Reply {
++        status: u16,
++        headers: Vec<(String, String)>,
++        body: Vec<u8>,
++    }
++    impl Reply {
++        fn header(&self, name: &str) -> Option<&str> {
++            self.headers
++                .iter()
++                .find(|(k, _)| k.eq_ignore_ascii_case(name))
++                .map(|(_, v)| v.as_str())
++        }
++    }
++
++    /// Sends a raw HTTP/1.1 request (paths are sent exactly as given, so that
++    /// traversal attempts are not normalised away by a client library).
++    async fn request(port: u16, method: &str, path: &str, extra: &str) -> Reply {
++        let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
++        let req = format!(
++            "{} {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n{}\r\n",
++            method, path, extra
++        );
++        s.write_all(req.as_bytes()).await.unwrap();
++        let mut buf = vec![];
++        s.read_to_end(&mut buf).await.unwrap();
++        let split = buf
++            .windows(4)
++            .position(|w| w == b"\r\n\r\n")
++            .expect("no header end");
++        let head = String::from_utf8_lossy(&buf[..split]).to_string();
++        let body = buf[split + 4..].to_vec();
++        let mut lines = head.split("\r\n");
++        let status = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
++        let headers = lines
++            .filter_map(|l| l.split_once(':'))
++            .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
++            .collect();
++        Reply {
++            status,
++            headers,
++            body,
++        }
++    }
++
++    async fn start(dir: PathBuf) -> u16 {
++        let listener = bind(0).await.unwrap();
++        let port = listener.local_addr().unwrap().port();
++        tokio::spawn(serve(listener, dir));
++        port
++    }
++
++    fn big() -> Vec<u8> {
++        (0..3_000_000u32).map(|i| (i % 251) as u8).collect()
++    }
++
++    fn make_tree(root: &Path) {
++        let u = root.join("updates");
++        let dl = u.join("releases/download/1.2.3");
++        let tag = u.join("releases/tag/1.2.3");
++        std::fs::create_dir_all(&dl).unwrap();
++        std::fs::create_dir_all(&tag).unwrap();
++        std::fs::write(
++            u.join("latest.json"),
++            br#"{"version":"1.2.3","url":"releases/tag/1.2.3"}"#,
++        )
++        .unwrap();
++        std::fs::write(dl.join("veestadesk-update.json"), b"{}").unwrap();
++        std::fs::write(dl.join("veestadesk-update.json.sig"), b"sig").unwrap();
++        std::fs::write(dl.join("veestadesk-1.2.3-x86_64.msi"), big()).unwrap();
++        std::fs::write(tag.join("index.html"), b"<html>1.2.3</html>").unwrap();
++        std::fs::write(root.join("secret.txt"), b"secret").unwrap();
++        std::fs::write(u.join(".hidden"), b"hidden").unwrap();
++    }
++
++    #[tokio::test]
++    async fn serves_update_tree() {
++        let t = TempDir::new("serve");
++        make_tree(&t.0);
++        let port = start(t.0.join("updates")).await;
++
++        let r = request(port, "GET", "/updates/latest.json", "").await;
++        assert_eq!(r.status, 200);
++        assert_eq!(r.header("content-type"), Some("application/json"));
++        assert_eq!(r.header("cache-control"), Some("no-cache"));
++        assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
++        assert_eq!(r.header("content-length"), Some(r.body.len().to_string().as_str()));
++        assert!(r.body.starts_with(b"{\"version\":\"1.2.3\""));
++        // A query string (cache buster) is ignored.
++        let r = request(port, "GET", "/updates/latest.json?t=1", "").await;
++        assert_eq!(r.status, 200);
++
++        let r = request(
++            port,
++            "GET",
++            "/updates/releases/download/1.2.3/veestadesk-update.json.sig",
++            "",
++        )
++        .await;
++        assert_eq!(r.status, 200);
++        assert_eq!(r.header("content-type"), Some("application/octet-stream"));
++        assert_eq!(r.header("cache-control"), Some(CACHE_IMMUTABLE));
++        assert_eq!(r.body, b"sig");
++
++        let r = request(
++            port,
++            "GET",
++            "/updates/releases/download/1.2.3/veestadesk-update.json",
++            "",
++        )
++        .await;
++        assert_eq!(r.header("content-type"), Some("application/json"));
++        assert_eq!(r.header("cache-control"), Some(CACHE_IMMUTABLE));
++    }
++
++    #[tokio::test]
++    async fn ranged_and_head_requests() {
++        let t = TempDir::new("range");
++        make_tree(&t.0);
++        let port = start(t.0.join("updates")).await;
++        let path = "/updates/releases/download/1.2.3/veestadesk-1.2.3-x86_64.msi";
++        let data = big();
++
++        let r = request(port, "GET", path, "").await;
++        assert_eq!(r.status, 200);
++        assert_eq!(r.header("content-type"), Some("application/octet-stream"));
++        assert_eq!(r.header("content-length"), Some("3000000"));
++        assert_eq!(r.header("accept-ranges"), Some("bytes"));
++        assert_eq!(r.body, data);
++
++        let r = request(port, "GET", path, "Range: bytes=1000000-1000099\r\n").await;
++        assert_eq!(r.status, 206);
++        assert_eq!(r.header("content-length"), Some("100"));
++        assert_eq!(
++            r.header("content-range"),
++            Some("bytes 1000000-1000099/3000000")
++        );
++        assert_eq!(r.body, &data[1_000_000..1_000_100]);
++
++        // Resume from an offset to the end.
++        let r = request(port, "GET", path, "Range: bytes=2999990-\r\n").await;
++        assert_eq!(r.status, 206);
++        assert_eq!(r.body, &data[2_999_990..]);
++
++        let r = request(port, "GET", path, "Range: bytes=5000000-\r\n").await;
++        assert_eq!(r.status, 416);
++
++        let r = request(port, "HEAD", path, "").await;
++        assert_eq!(r.status, 200);
++        assert_eq!(r.header("content-length"), Some("3000000"));
++        assert_eq!(r.header("content-type"), Some("application/octet-stream"));
++        assert!(r.body.is_empty());
++    }
++
++    #[tokio::test]
++    async fn directories_and_errors() {
++        let t = TempDir::new("errors");
++        make_tree(&t.0);
++        let port = start(t.0.join("updates")).await;
++
++        let r = request(port, "GET", "/updates/releases/tag/1.2.3/", "").await;
++        assert_eq!(r.status, 200);
++        assert_eq!(r.header("content-type"), Some("text/html; charset=utf-8"));
++        assert_eq!(r.body, b"<html>1.2.3</html>");
++        let r = request(port, "GET", "/updates/releases/tag/1.2.3", "").await;
++        assert_eq!(r.status, 308);
++        assert_eq!(r.header("location"), Some("/updates/releases/tag/1.2.3/"));
++
++        for p in [
++            "/",
++            "/index.html",
++            "/updates/",
++            "/updates/releases/",
++            "/updates/releases/download/1.2.3/",
++            "/updates/missing.json",
++            "/updates/latest.json/",
++            "/updates/.hidden",
++            "/secret.txt",
++            "/updates/../secret.txt",
++            "/updates/%2e%2e/secret.txt",
++            "/updates/%2E%2E%2Fsecret.txt",
++            "/updates/releases/..%2f..%2fsecret.txt",
++            "/updates/..%5csecret.txt",
++            "/updates/%00",
++            "/updates/a%zz",
++            "/updates//latest.json",
++            "/updateslatest.json",
++            "//updates/latest.json",
++        ] {
++            let r = request(port, "GET", p, "").await;
++            assert_eq!(r.status, 404, "{}", p);
++            assert!(!String::from_utf8_lossy(&r.body).contains("secret"), "{}", p);
++        }
++        for m in ["POST", "PUT", "DELETE", "OPTIONS"] {
++            let r = request(port, m, "/updates/latest.json", "Content-Length: 0\r\n").await;
++            assert_eq!(r.status, 405, "{}", m);
++            assert_eq!(r.header("allow"), Some("GET, HEAD"));
++        }
++    }
++
++    #[cfg(unix)]
++    #[tokio::test]
++    async fn symlinks_outside_the_tree_are_refused() {
++        let t = TempDir::new("symlink");
++        make_tree(&t.0);
++        let u = t.0.join("updates");
++        std::os::unix::fs::symlink(t.0.join("secret.txt"), u.join("out.txt")).unwrap();
++        std::os::unix::fs::symlink(&t.0, u.join("outdir")).unwrap();
++        std::os::unix::fs::symlink(u.join("latest.json"), u.join("in.json")).unwrap();
++        let port = start(u).await;
++        assert_eq!(request(port, "GET", "/updates/out.txt", "").await.status, 404);
++        assert_eq!(
++            request(port, "GET", "/updates/outdir/secret.txt", "").await.status,
++            404
++        );
++        // A link that stays inside the tree is fine.
++        assert_eq!(request(port, "GET", "/updates/in.json", "").await.status, 200);
++    }
++
++    #[tokio::test]
++    async fn missing_directory_then_published() {
++        let t = TempDir::new("missing");
++        let u = t.0.join("updates");
++        let port = start(u.clone()).await;
++        assert_eq!(request(port, "GET", "/updates/latest.json", "").await.status, 404);
++        // Publishing needs no restart.
++        std::fs::create_dir_all(&u).unwrap();
++        std::fs::write(u.join("latest.json"), b"{}").unwrap();
++        assert_eq!(request(port, "GET", "/updates/latest.json", "").await.status, 200);
++    }
++
++    #[test]
++    fn disabled_mode() {
++        assert_eq!(configured_dir(""), None);
++        assert_eq!(configured_dir("none"), None);
++        assert_eq!(configured_dir("NONE"), None);
++        assert_eq!(configured_dir("updates"), Some(PathBuf::from("updates")));
++        assert_eq!(port_for(21116), 21114);
++        // Disabled: no thread, nothing bound.
++        let probe = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
++        let port = probe.local_addr().unwrap().port();
++        drop(probe);
++        assert!(spawn(None, port as i32).is_none());
++        std::net::TcpListener::bind(("0.0.0.0", port)).expect("port must still be free");
++    }
++
++    #[test]
++    fn busy_port_is_not_fatal() {
++        let busy = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
++        let port = busy.local_addr().unwrap().port();
++        let h = spawn(Some(PathBuf::from("updates")), port as i32).expect("thread");
++        // The thread logs a warning and ends instead of panicking.
++        h.join().expect("update thread must not panic");
++        drop(busy);
++    }
++
++    #[test]
++    fn path_parsing() {
++        assert_eq!(
++            parse_path("/updates/latest.json"),
++            Some((vec!["latest.json".to_owned()], false))
++        );
++        assert_eq!(parse_path("/updates"), Some((vec![], false)));
++        assert_eq!(parse_path("/updates/"), Some((vec![], true)));
++        assert_eq!(
++            parse_path("/updates/releases/tag/1.2.3/"),
++            Some((
++                vec!["releases".into(), "tag".into(), "1.2.3".into()],
++                true
++            ))
++        );
++        assert_eq!(
++            parse_path("/updates/a%2Bb"),
++            Some((vec!["a+b".to_owned()], false))
++        );
++        for p in [
++            "/",
++            "/updatesx",
++            "/updates/..",
++            "/updates/.",
++            "/updates/%2e%2e",
++            "/updates/a/../b",
++            "/updates/a%2fb",
++            "/updates/a b",
++            "/updates/a%20b",
++            "/updates//x",
++            "/updates/x%",
++            "/updates/%ff",
++        ] {
++            assert_eq!(parse_path(p), None, "{}", p);
++        }
++    }
++}
+-- 
+2.43.0
+
