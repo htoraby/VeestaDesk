@@ -3,7 +3,8 @@
 Sessions of 2026-12-17 to 2026-12-19, Ubuntu 24.04 x86-64 cloud container
 (4 cores, 15 GB RAM). Raw facts: `logs/build-facts.txt`; the round-5 rebuilds
 of 2026-12-18 are in `logs/*-r5.log` and `logs/server-build-changeid.log`;
-the round-6 rebuilds (2026-12-19) are in `logs/*-r6.log`.
+the round-6 rebuilds (2026-12-19) are in `logs/*-r6.log`; the round-7
+rebuilds (2026-12-19, version 1.5.6) are in `logs/*-r7.log`.
 Pinned versions: `../scripts/env.sh`.
 
 ## Toolchain actually used
@@ -36,20 +37,92 @@ failures.**
 | --- | --- | --- |
 | Linux server, glibc | **built** (about 1 min incremental) | `veestadesk-hbbs`, `veestadesk-hbbr`, `veestadesk-utils` |
 | Linux server, static (musl) | **built** (2 min 56 s) | same three binaries, statically linked; shipped in the release archive |
-| Linux client | **built** (cargo 7-10 min with third-party crates cached, Flutter about 2 min) | `.deb`, `.rpm`, `-suse.rpm` |
-| Windows client | **built** on GitHub Actions; current files from run 7 (run 6 was cancelled because of runner network failures), see below | `.exe`, `.msi`, portable zip |
+| Linux client | **built** (cargo 7-10 min with third-party crates cached, Flutter about 2 min) | `.deb`, `.rpm`, `-suse.rpm`; version 1.5.6 since round 7 |
+| Windows client | **built** on GitHub Actions; the files in `artifacts/` are from run 8 (version 1.5.6, with the update settings), see below | `.exe`, `.msi`, portable zip |
 | macOS, Android, iOS clients | **not built** | no SDKs / signing identities in this environment; sources reviewed only |
 | Server Windows GUI (`ui/`) | **not built** | Windows-only Tauri application |
 | Docker images | **not built** | deferred by the project owner |
 
-### Round 6 rebuild (2026-12-19) — current artifacts
+### Round 7 rebuild (2026-12-19) — current artifacts
+
+After the owner's decisions of 2026-12-19: client self-update from the
+company's own server (not GitHub Releases), a release signing key created
+in this session at the owner's request, artwork proposal A confirmed. The
+**product version is now 1.5.6** (upstream base still 1.5.5): clients
+only update to a *higher* version, and 1.5.6 is the first release that
+contains the update settings, so installations of 1.5.5 have to be
+upgraded by hand once. Set with `scripts/release/set-version.sh`.
+
+What the new code does (details in `../documentation/`):
+
+- **Client:** GETs `http://vd.veesta.net:21114/updates/latest.json` (no
+  device information is sent; the upstream code POSTed OS, architecture
+  and fingerprint). Every release URL must lie exactly under the
+  compiled-in base, the metadata must carry an Ed25519 signature that
+  verifies with the compiled-in release public key
+  (`hbb_common/src/branding.rs`, key id `2026-ed25519-main`), and the
+  installer must match the signed size and SHA-256 before it is run.
+  Plain HTTP is tolerated for that reason (`UpdateReleaseBase` in
+  `veestadesk/src/common.rs`). GitHub Releases remain available as a
+  build-time shorthand (`VEESTADESK_UPDATE_GITHUB_REPO`). Unreachable
+  legacy-UI code that would have downloaded without verification was
+  removed. Linux has no self-install (notice and download link only).
+- **Server:** `veestadesk-hbbs` serves the update files read-only on TCP
+  port − 2 (21114) from `<data dir>/updates` (`--updates-dir`, `none`
+  disables it). New `deploy/linux/publish-update.sh`; `backup.sh` leaves
+  `updates/` out by default. No new dependency (axum and tower-http were
+  already in `Cargo.toml`; `Cargo.lock` unchanged). This is why
+  `veestadesk-hbbs` is about 1.4 MB larger than in round 6.
+- **Release tooling (workspace):** `scripts/release/set-version.sh`,
+  `make-update-bundle.sh` (signs with the secret key taken from the
+  environment only, then verifies against the public key compiled into
+  the clients), `server-upgrade.sh` (one-step update or migration of an
+  existing server, see `RELEASE_REPORT.md`).
+
+Sources: client 22 commits (`ee012b1`), server 12 (`5680ddc`), hbb_common
+8 (client branch) / 9 (server branch), see `../sources/SOURCES.txt`; this
+repository at commit `6a73e00`.
+
+| Target | Command / log | Result |
+| --- | --- | --- |
+| Linux client | `scripts/build/build-client-linux.sh`, `logs/client-build-r7.log` | **built**, exit 0: cargo 7 min 41 s, Flutter bundle, `veestadesk-1.5.6.deb` 28,075,678 bytes |
+| Linux client RPMs | `scripts/build/package-client-linux.sh`, `logs/client-package-r7.log` | **built**: `veestadesk-1.5.6-0.x86_64.rpm` and `…-suse.rpm` (34 MB each); not installed |
+| Linux server, glibc | `logs/server-build-r7.log` | **built**, exit 0 (58.23 s): `veestadesk-hbbs` 7,221,336 bytes, `veestadesk-hbbr` 3,269,080, `veestadesk-utils` 472,528. Used for the server tests and the integration test |
+| Linux server, static (musl) | `logs/server-build-musl-r7.log` | exit 0; the logged invocation found the target already up to date (0.26 s), so the compile itself is not in the log. Packaged in `../artifacts/server/linux/` (`veestadesk-hbbs` 7,363,584 bytes, `veestadesk-hbbr` 3,377,168, `veestadesk-utils` 574,144; archive 4,870,897 bytes). These packaged binaries passed the server smoke tests and, inside the archive, the deployment test (see `TEST_REPORT.md`) |
+| Legacy Sciter UI, compile check | — | **not repeated** in round 7 (last: round 5, exit 0) |
+| Windows x64 and x86, 1.5.6 | GitHub Actions run 8 (id 50395557617, commit `6a73e00`) | **built**: both jobs succeeded on the first attempt (see below) |
+| Update bundle 1.5.6 (`artifacts/updates/veestadesk-update-bundle-1.5.6.tar.gz`) | `scripts/release/make-update-bundle.sh` | **made** from the run-8 Windows installers: 65,341,193 bytes, signature verified against the public key compiled into the clients; accepted by the server's `publish-update.sh` in a staging directory; **not published** on the real server |
+
+**Run 8 (id 50395557617, commit `6a73e00`, version 1.5.6): both jobs
+succeeded on the first attempt.** Files in `../artifacts/client/windows/`:
+`veestadesk-windows-x64.exe` 26,231,296 bytes, `veestadesk-windows-x64.msi`
+26,738,419 bytes, `veestadesk-windows-x64-portable.zip` 35,645,237 bytes,
+`veestadesk-windows-x86.exe` 13,729,280 bytes (legacy Sciter UI) and
+`veestadesk-windows-x86-portable.zip` 19,440,948 bytes. The workflow's own
+checks passed on the runner (32-bit PE check for x86; `veestadesk.exe
+--version` equal to 1.5.6 for both), so the Windows-only update code
+compiled; it has not been run. Checked here afterwards by string search:
+x64 `libveestadesk.dll` and x86 `veestadesk.exe` both contain
+`vd.veesta.net:21116`, the update base `vd.veesta.net:21114/updates`, the
+release public key, the key id `2026-ed25519-main`, the server public key
+and `1.5.6`. The update bundle
+(`../artifacts/updates/veestadesk-update-bundle-1.5.6.tar.gz`, 65,341,193
+bytes, SHA-256
+`251538dfb9949309bc722396e9ab5adf810e310096b6989fbc086bf64a400d60`, also in
+the `.sha256` file next to it) was made from these installers; see
+`RELEASE_REPORT.md`. Branding audit with all round-7 artifacts: PASS, 0
+unexplained (`logs/branding-audit-r7.log`). Not installed or run on
+Windows; unsigned (no Authenticode).
+
+### Round 6 rebuild (2026-12-19)
 
 After the owner's requests of 2026-12-19: built-in server addressed by host
 name (`vd.veesta.net:21116` / `:21117`, same public key; internal default
 only, never shown in the UI or written to settings); the legacy Sciter UI
 no longer suggests setting up an own server (translation key removed from
 all languages); artwork proposal A applied to the masters, pending the
-owner's choice (`../documentation/BRANDING_GUIDE.md` §7.1). Sources:
+owner's choice (`../documentation/BRANDING_GUIDE.md` §7.1; the owner chose A
+in round 7). Sources:
 client 20 commits (`b6171df`), server 11 (`fc6cb6e`), hbb_common 6 (client
 branch) / 7 (server branch), see `../sources/SOURCES.txt`.
 
@@ -78,9 +151,12 @@ without an API server, new placeholder icon; see
 | Legacy Sciter UI, compile check | `cargo check --release --features inline`, `logs/sciter-check-r5.log` | exit 0 (3 min 39 s, warnings only). A **compile check on Linux only**, not a Windows build and not a run of the Sciter UI |
 | Windows x64 and x86 | GitHub Actions run 5 | **built** (both jobs succeeded), see below |
 
-`veestadesk-hbbs` is about 3.7 MB smaller than upstream `hbbs`: with no update
-service configured the version-check code (HTTP client and TLS stack) is
-unreachable and removed by link-time optimisation.
+Up to round 6, `veestadesk-hbbs` was about 3.7 MB smaller than upstream
+`hbbs`: with no update service configured the version-check code (HTTP
+client and TLS stack) is unreachable and removed by link-time
+optimisation. Since round 7 it also contains the update file service on
+TCP 21114, which accounts for most of its growth (5,852,152 → 7,221,336
+bytes, glibc build).
 
 ### Windows client
 
@@ -98,6 +174,7 @@ repository as `.github/workflows/veestadesk-windows.yml`). No code signing.
 | 5 | **built (see the paragraph below).** Run id 50343606548 on commit `34f4244` (round-5 sources: built-in server, new icon). Jobs: `build-windows` (x64) and the new `build-windows-x86` (32-bit, legacy Sciter UI, bundles the third-party `sciter.dll`). Both jobs succeeded. |
 | 6 | Run id 50375817485 on commit `b5bc490` (round-6 sources: host-name built-in server, artwork A, legacy UI without the own-server prompt). x86 succeeded; x64 was lost twice to the runner's connection to the release host that serves the custom Flutter engine archive (first attempt: "connection refused" in the engine download step; re-run: the same step stalled for more than 17 minutes) — a network problem on the runner, not a build error. **Cancelled; none of its files are used.** The workflow was then hardened (commit `b0e5263`): downloads use curl with retries, a connect timeout and a stall limit, and the engine step has a 20-minute limit. |
 | 7 | **built (see the paragraph below).** Run id 50383101592 on commit `b0e5263` (same client/server sources as run 6: client `b6171df`, server `fc6cb6e`). Both jobs succeeded. |
+| 8 | Run id 50395557617 on commit `6a73e00` (round-7 sources: version 1.5.6 with the update settings; client `ee012b1`, server `5680ddc`); jobs x64 and x86. **Both jobs succeeded on the first attempt** (see "Round 7 rebuild" above). |
 
 **Run 7 (id 50383101592, commit `b0e5263`): both jobs succeeded.** x64 (Flutter): `veestadesk-windows-x64.exe` 26,214,400 bytes, `veestadesk-windows-x64.msi` 26,734,323 bytes, `veestadesk-windows-x64-portable.zip` 35,628,814 bytes. x86 (legacy Sciter UI): `veestadesk-windows-x86.exe` 13,699,584 bytes and `veestadesk-windows-x86-portable.zip` 19,399,636 bytes, which includes the third-party `sciter.dll`. The workflow's own checks passed on the runner (32-bit PE check for x86, `veestadesk.exe --version` equal to 1.5.5 for both). Checked here afterwards by string search: x64 `libveestadesk.dll` contains `vd.veesta.net:21116`, `vd.veesta.net:21117`, the server public key and `www.veesta.com`, and no `2.144.25.25`; x86 `veestadesk.exe` contains `vd.veesta.net:21116`, the key and `www.veesta.com`, no `2.144.25.25` and no "set up your own server" text (the relay default does not appear as one literal string in the x86 binary — the compiler emitted it as inline constants; the relay address is in any case derived from the ID server host when the server does not announce one). Branding audit with all round-6 artifacts: 0 unexplained (`logs/branding-audit-r6.log`). Not installed or run interactively on Windows; unsigned.
 
@@ -105,11 +182,12 @@ repository as `.github/workflows/veestadesk-windows.yml`). No code signing.
 
 The Windows build was **compiled and its `--version` checked on the runner; it has not been installed or run interactively** (no remote session, installer, service or driver test on Windows). Artifacts are unsigned. The remote-printer driver step is optional in the workflow and was included in run 4.
 
-The Windows files currently in `../artifacts/client/windows/` are those of
-**run 7** (x64 and 32-bit; run 6 was cancelled because of runner network
-failures): round-6 sources, with the host-name default `vd.veesta.net`
-and no `2.144.25.25`. They replace the run-5 files (old icon, IP-address
-default).
+The Windows files currently in `../artifacts/client/windows/` are those
+of **run 8** (x64 and 32-bit): round-7 sources, **version 1.5.6, with the
+update settings**. They replace the run-7 files (round-6 sources, version
+1.5.5, without the update settings), which had replaced the run-5 files
+(old icon, IP-address default); run 6 was cancelled because of runner
+network failures.
 
 The 32-bit job (`build-windows-x86`) builds the legacy Sciter UI because
 Flutter has no 32-bit Windows target (as upstream's
@@ -141,7 +219,13 @@ scripts/setup/prepare-vcpkg.sh
 scripts/build/build-server.sh
 scripts/build/build-client-linux.sh && scripts/build/package-client-linux.sh
 scripts/release/package-server.sh && scripts/release/collect-artifacts.sh
+# update bundle, after the Windows CI run; the secret signing key is read
+# from the environment (VEESTADESK_UPDATE_ED25519_SEED) only
+scripts/release/make-update-bundle.sh --version X.Y.Z
 ```
+
+The version is set with `scripts/release/set-version.sh X.Y.Z` before
+building (a release offered to clients must be higher than what they run).
 
 The restore step was verified in a clean directory: it reproduces the exact
 commit hashes. Notes: the Linux client is built on Ubuntu 24.04 and needs

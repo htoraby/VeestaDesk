@@ -40,6 +40,21 @@ hand-written changes are small and listed below.
   `veestadesk-server/` and `hbb_common/` when this table was updated; add
   their commits here once made.
 
+  Self-update from the company server (2026-12-19) added: client
+  `0e3696910` self-update from the company's own release tree ·
+  `ee012b11a` version 1.5.6; server `5680ddc` serve client update files,
+  `publish-update.sh`; `hbb_common` / `veestadesk-client` `0a59793` update
+  base URL and release key defaults · `2e7cc78` docs; `hbb_common` /
+  `veestadesk-server` `cde5fe4` · `43f9a99` (the same two changes). Check
+  `git log` in each repository for the authoritative list.
+
+  **Product version vs. upstream base.** The client's product version is
+  **1.5.6** (set with `scripts/release/set-version.sh`); the code is still
+  based on upstream **1.5.5** (`UPSTREAM_CLIENT_TAG`, untouched by
+  `set-version.sh`). After merging a new upstream release, set a product
+  version **higher than every version already shipped**, or installed
+  clients will not be offered the update (they never downgrade).
+
 Throughout, `$WS` is the workspace root and `$OLD`/`$NEW` are tags:
 
 ```bash
@@ -100,7 +115,10 @@ git rebase --onto "$NEW_HBB" "$OLD_HBB" veestadesk-client
 Conflicts are normally confined to `src/config.rs` and `src/lib.rs` (the
 places where `APP_NAME`, `ORG`, `RENDEZVOUS_SERVERS`, `RS_PUB_KEY`,
 `get_rendezvous_server()`, `version_check_request()` and the help links are
-wired to `branding.rs`). Rules when resolving:
+wired to `branding.rs`). `src/branding.rs` is Veesta-only and also holds
+the self-update defaults (`DEFAULT_UPDATE_BASE_URL`,
+`DEFAULT_UPDATE_PUBLIC_KEY`, `DEFAULT_UPDATE_KEY_ID`, `update_check_url()`);
+it never conflicts, but keep it. Rules when resolving:
 
 - keep upstream's code; re-apply only the Veesta wiring to `crate::branding`
   (`RENDEZVOUS_SERVERS` = `branding::DEFAULT_ID_SERVERS`, `RS_PUB_KEY` =
@@ -176,13 +194,15 @@ behaviour:
 | Client file | Veesta change |
 | --- | --- |
 | `.gitmodules` | `url = ../hbb_common` |
-| `src/common.rs` | API server has no upstream fallback, `is_public`, version check only with an update service, `update_release_repo()`, `is_api_server_configured()` |
+| `src/common.rs` | API server has no upstream fallback, `is_public`, `is_api_server_configured()`; **self-update**: `UpdateReleaseBase` (release tree base, URL rules), `update_release_base()`, `is_update_check_available()`, `do_check_software_update()` as a plain `GET` of `<base>/latest.json` with no device data (upstream POSTs device information to its own API — do not bring that back) |
+| `src/hbbs_http.rs`, `src/hbbs_http/http_client.rs`, `src/hbbs_http/downloader.rs` | HTTP client for update downloads below the release base (plain `http` allowed there) |
 | `src/flutter_ffi.rs`, `src/flutter.rs` | FFI `main_get_app_display_name_sync`, `main_get_product_url`, `main_is_update_check_available`, `main_is_id_server_configured`; `is_disable_account` also true without an API server; display-name use |
 | `src/client.rs`, `src/client/io_loop.rs` | clear error when no ID server is configured; `is_builtin_server_alias()`: `id@vd` (and upstream's `id@public`) means the build's own ID server |
 | `src/rendezvous_mediator.rs` | idle (no registration) without a configured server; built-in relay only with the built-in ID server |
 | `src/lang.rs`, `src/lang/*.rs`, `src/lang/template.rs` | five new keys: `derivative-notice`, `Source code`, `Open-source licenses`, `id-server-not-configured-error`, `server-not-configured-tip`; `id_input_tip` / `web_id_input_tip` say `<id>@vd` instead of `<id>@public` in the language files that translate them |
 | `src/ui_interface.rs` | display name |
-| `src/update_metadata.rs`, `src/updater.rs`, `src/updater/artifact.rs`, `src/update_hash.rs`, `src/manual_update.rs`, `src/update_metadata/*`, `res/update/*.py` | fail-closed updater: trusted keys and release repo from build-time settings, own signature context |
+| `src/update_metadata.rs`, `src/update_metadata_tests.rs`, `src/updater.rs`, `src/updater/artifact.rs`, `src/updater/download.rs`, `src/update_hash.rs`, `src/manual_update.rs`, `src/update_metadata/*`, `res/update/*.py` (`generate_update_metadata.py`, `update_metadata_policy.py`, tests) | fail-closed updater: only the Veesta Desk release key from `branding.rs` is trusted, own signature context (`Veesta Desk update metadata v1`), release URLs must lie below the configured release base (company server by default, GitHub as a shorthand). Keep all of this when upstream changes its updater |
+| `src/ui/index.tis` (update part) | upstream's download-and-run code in the legacy UI was **removed** (it was dead code); its update notice only opens the download page. Do not bring it back |
 | `flutter/lib/common.dart` | `appDisplayName`, `productUrl()`, no-server status, update prompts only with an update service |
 | `flutter/lib/desktop/pages/desktop_setting_page.dart`, `flutter/lib/mobile/pages/settings_page.dart` | About pages: "Source code" link only when `VEESTADESK_SOURCE_URL` is set; upstream's licence link and the attribution box are **removed** (owner's request, 2026-12-18) — when upstream changes these pages, do not bring them back |
 | `flutter/lib/web/bridge.dart` | web stubs for the new FFI functions; product URLs (`https://www.veesta.com/...`) duplicated from `branding.rs` |
@@ -195,9 +215,10 @@ behaviour:
 | `.gitmodules` | `url = ../hbb_common` |
 | `Cargo.toml` | package `veestadesk-server`, bins `veestadesk-hbbs/-hbbr/-utils`, `autobins = false`, licence/description |
 | `src/common.rs` | `SERVER_AUTHOR` credit; version check only when `VEESTADESK_UPDATE_URL` is set |
+| `src/update_server.rs`, `src/lib.rs`, `src/main.rs` (`--updates-dir`) | read-only HTTP listener for the client update files on TCP `PORT-2` (21114); Veesta-only, keep |
 | `src/rendezvous_server.rs`, `src/peer.rs`, `src/database.rs` | Change ID: `handle_change_id` (TCP `RegisterPk`), `PeerMap::change_id`, `Database::change_id` |
 | `src/main.rs`, `src/hbbr.rs`, `src/utils.rs` | names in help/version/log, `veestadesk-utils version` |
-| `systemd/*`, `debian/*`, `rcd/*`, `deploy/linux/*` | new units and packaging (keep), add upstream packaging fixes by hand |
+| `systemd/*`, `debian/*`, `rcd/*`, `deploy/linux/*` | new units and packaging (keep), add upstream packaging fixes by hand; `deploy/linux/publish-update.sh` and `backup.sh --with-updates` belong to the update service |
 | `debian/changelog` | add a new Veesta entry on top of upstream's |
 | `README.md`, `NOTICE.md` | rewritten by hand |
 
@@ -289,7 +310,10 @@ For each unexplained hit choose exactly one:
    `flutter-version`, `FLUTTER_RUST_BRIDGE_VERSION`, `CARGO_EXPAND_VERSION`,
    `VCPKG_COMMIT_ID`). Also update the hard-coded tags in
    `scripts/test/branding-audit.py` (`targets`: `"1.5.5"`, `"1.1.16"`) and
-   the bases mentioned in `NOTICE.md` and the READMEs.
+   the bases mentioned in `NOTICE.md` and the READMEs. Then raise the
+   product version with `scripts/release/set-version.sh X.Y.Z` (see above),
+   and update `TARBALL_NAME` in `scripts/release/server-upgrade.sh` if the
+   server version changed.
 2. If toolchains changed: `scripts/setup/install-rust.sh`,
    `scripts/setup/install-flutter.sh`, `scripts/setup/prepare-vcpkg.sh`.
 3. Build:

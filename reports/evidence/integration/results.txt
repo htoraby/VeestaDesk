@@ -18,7 +18,7 @@ PASS  the connection itself was reachable (the rejection is the password check)
 PASS  no remote picture with a wrong server key
 PASS  client reports 'Key mismatch'
 PASS  ID server refused the request (invalid key)
-PASS  host changed its ID through the server (170414324 -> vdtest-45host)
+PASS  host changed its ID through the server (170414324 -> vdtest-33host)
 PASS  ID server renamed the peer
 PASS  host reports the new ID
 PASS  session by the new ID shows the host screen

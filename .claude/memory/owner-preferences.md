@@ -59,8 +59,9 @@ the assistant's reading, not the owner's words.
   nothing; a server the user enters wins; clearing it returns to the
   defaults. Each value can be replaced (or emptied) at build time with
   `VEESTADESK_ID_SERVER`, `VEESTADESK_RELAY_SERVER`,
-  `VEESTADESK_SERVER_PUBLIC_KEY`. API server and update URL still have no
-  default.
+  `VEESTADESK_SERVER_PUBLIC_KEY`. The API server still has no default; the
+  client update tree has one since 2026-12-19 (see "Self-update is hosted on
+  the owner's own server" below).
 - **Interpretation:** "not visible" means not shown in the UI; the host name
   is still in the binary, logs and network traffic, so it is not secret. The
   key is a public key, so embedding it is safe; the server's private key must
@@ -104,14 +105,68 @@ the assistant's reading, not the owner's words.
   had already dropped it. No UI text may suggest setting up one's own server;
   do not re-add it when merging upstream changes.
 
-## Icon and logo: offer options
+## Icon and logo: option A
 - **Asked:** 2026-12-19: "the icon and logo, suggest to be view better, it is
   not ok".
-- **Applied as:** the "V" cut out of a "D" design is rejected. Present several
-  design options for the owner to choose from (`branding/options/`, contact
-  sheet `reports/screenshots/icon-options.png`) rather than a single design;
-  the chosen one replaces the masters in `branding/icons/` and
+- **Applied as:** the "V" cut out of a "D" design is rejected. Several design
+  options were presented for the owner to choose from (`branding/options/`,
+  contact sheet `reports/screenshots/icon-options.png`) rather than a single
+  design; the chosen one is in the masters in `branding/icons/` and
   `branding/logos/`.
-- **State 2026-12-19:** four proposals A–D drawn; A (white "VD" monogram on a
-  blue → cyan tile) is applied to the builds pending the owner's choice. How
-  to switch: `documentation/BRANDING_GUIDE.md` §7.1.
+- **Chosen 2026-12-19:** asked which of the four proposals A–D to use, the
+  owner answered "Keep A". A (white "VD" monogram on a blue → cyan tile) is
+  the chosen design, in the masters and every build; B–D remain in
+  `branding/options/` as alternatives. How to switch if the company later
+  supplies official artwork: `documentation/BRANDING_GUIDE.md` §7.1.
+- **Interpretation:** "Keep A" settles the choice among the proposals; it does
+  not make A company-supplied artwork, so the company may still replace it.
+
+## Self-update is hosted on the owner's own server
+- **Asked:** 2026-12-19, when asked where Veesta Desk clients should download
+  new versions from (GitHub Releases of the public repository was offered):
+  "my own server as the server of ID/relay server information and ip and
+  address. you can check the api also for the update".
+- **Applied as:** the client release tree lives on the company server
+  `vd.veesta.net` and is served read-only by `veestadesk-hbbs` on **TCP
+  21114** (`http://vd.veesta.net:21114/updates`, `DEFAULT_UPDATE_BASE_URL` in
+  `hbb_common/src/branding.rs`), not on GitHub Releases. Clients GET
+  `<base>/latest.json` (no device data) and, on Windows, install only
+  installers whose signed metadata verifies with the compiled-in release key.
+  Release procedure and server side: `documentation/SELF_UPDATE.md`.
+  GitHub Releases remain possible as a build-time alternative
+  (`VEESTADESK_UPDATE_GITHUB_REPO`).
+- **Interpretation:** "check the api also for the update" was read as "use the
+  API port"; 21114 is the conventional (upstream) API port, and this server
+  has no API, so the update files are served there. Plain HTTP is accepted
+  because integrity comes from the signature; HTTPS can be added later.
+
+## Update signing key: created by Claude, held by the owner
+- **Asked:** 2026-12-19, when asked who should create the key that signs every
+  update: "Claude creates it".
+- **Applied as:** an Ed25519 release key was created in the session. Its
+  **public** half (`DEFAULT_UPDATE_PUBLIC_KEY`) and key id
+  (`DEFAULT_UPDATE_KEY_ID` = `2026-ed25519-main`) are in
+  `hbb_common/src/branding.rs`. The **secret** half was given to the owner in
+  the chat and is **not stored anywhere in the repository** (which is public).
+- **Rules for future sessions:** never commit, log or write the secret key to
+  any file. Sessions do not have it; when a release must be signed, ask the
+  owner to provide it through the environment
+  (`VEESTADESK_UPDATE_ED25519_SEED`, read by
+  `scripts/release/make-update-bundle.sh`), or have the owner run that step.
+  Losing it means installed clients can only be moved to a new key by hand;
+  rotation procedure in `documentation/SELF_UPDATE.md` §3.
+
+## Server access: scripts the owner runs, no credentials recorded
+- **Asked:** 2026-12-19: the owner offered SSH access to the server
+  (`vd.veesta.net`) so that Claude could update it with the latest release.
+- **Applied as:** cloud sessions cannot open SSH connections (only HTTPS
+  through the proxy), so server-side work is delivered as scripts the owner
+  runs on the server: `scripts/release/server-upgrade.sh` (update or migrate
+  the server, keeping its key pair) and
+  `/opt/veestadesk-server/deploy/publish-update.sh` (publish client updates);
+  steps in `documentation/SERVER_INSTALLATION.md` and
+  `documentation/SELF_UPDATE.md`.
+- **Rule:** do not record any credentials (user names with passwords,
+  passwords, keys) in the repository, memory notes, reports or commit
+  messages. If the owner sends credentials again, do not repeat them; suggest
+  changing the password since it was shared in a chat.

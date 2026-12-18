@@ -15,6 +15,7 @@ PASS  configure.sh --relay accepted
 PASS  configuration file updated
 PASS  configure.sh refuses an empty key
 PASS  configure.sh refuses an invalid port
+PASS  port 21114 listening
 PASS  port 21115 listening
 PASS  port 21116 listening
 PASS  port 21117 listening
@@ -25,12 +26,20 @@ PASS  servers run as the unprivileged user, not as root
 PASS  status.sh reports versions and the public key
 PASS  configure.sh --show prints the client settings
 PASS  logs.sh shows the service log
+PASS  publish-update.sh published a bundle
+PASS  update files are owned by veestadesk, mode 0644
+PASS  hbbs serves latest.json on TCP 21114
+PASS  ranged download of an installer
+PASS  path traversal on 21114 is refused
+PASS  publish-update.sh refuses to overwrite a published version
+PASS  publish-update.sh --list shows the release
 PASS  backup.sh succeeded
 PASS  backup archive is mode 0600
 PASS  backup contains etc/veestadesk-server.conf
 PASS  backup contains data/id_ed25519
 PASS  backup contains data/id_ed25519.pub
 PASS  backup contains data/db_v2.sqlite3
+PASS  backup leaves out the client update files (data/updates)
 PASS  update.sh replaced the binaries
 PASS  previous binaries kept for rollback
 PASS  installed binary matches the release

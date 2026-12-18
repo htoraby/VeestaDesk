@@ -28,12 +28,13 @@ environment of this project.
 | Workflow | Repository | Trigger |
 | --- | --- | --- |
 | `.github/workflows/veestadesk-windows.yml` | client (`veestadesk`) | manual (`workflow_dispatch`) and tags `v*` |
-| `.github/workflows/build-windows.yml` | workspace (`VeestaDesk`) | manual only |
+| `.github/workflows/build-windows.yml` | workspace (`VeestaDesk`) | manual (`workflow_dispatch`, once the file is on the default branch) and a push to a `claude/**` branch that changes `.github/windows-build.trigger` |
 
 Both perform the same x64 build; the workspace workflow also has the 32-bit
 job `build-windows-x86` ([2.1](#21-32-bit-windows-sciter-ui)). The workspace variant first runs
 `scripts/setup/fetch-sources.sh`, which clones upstream RustDesk 1.5.5 and
-applies the Veesta Desk commits from `sources/veestadesk-client.bundle` (and the
+applies the Veesta Desk commits (product version 1.5.6, set in the workflow's
+`VERSION` variable by `scripts/release/set-version.sh`) from `sources/veestadesk-client.bundle` (and the
 `hbb_common` fork from `sources/hbb_common.bundle`), then builds inside
 `veestadesk/`. The two files duplicate their steps; keep them in step.
 
@@ -47,7 +48,14 @@ Optional inputs (compiled into the client, see `libs/hbb_common/src/branding.rs`
 
 The source defaults are the company server (`vd.veesta.net:21116`, relay
 `vd.veesta.net:21117`, its public key; see
-[CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)).
+[CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md#the-built-in-server)) and
+the company update tree and release key (`VEESTADESK_UPDATE_BASE_URL`,
+`VEESTADESK_UPDATE_PUBLIC_KEY`, `VEESTADESK_UPDATE_KEY_ID`; see
+[SELF_UPDATE.md](SELF_UPDATE.md#8-build-time-switches)). The workflows have no
+inputs for the update variables, so their builds always use the defaults.
+The workflows do not sign updates; the signed update bundle is made
+afterwards with `scripts/release/make-update-bundle.sh`
+([SELF_UPDATE.md](SELF_UPDATE.md#4-publishing-a-release--checklist)).
 The workflows set the build variables only for inputs that are not empty
 (an empty variable would *remove* the compiled-in default), so a run with
 the inputs left empty, including one started by a push, keeps the built-in
@@ -77,8 +85,8 @@ private, add a secret `SUBMODULES_TOKEN` with read access to it.
 
 | Artifact (GitHub zips each one) | Content |
 | --- | --- |
-| `veestadesk-windows-x64.exe` | `veestadesk-1.5.5-x86_64.exe` – portable self-extracting executable; it can run portable or install |
-| `veestadesk-windows-x64.msi` | `veestadesk-1.5.5-x86_64.msi` – MSI package |
+| `veestadesk-windows-x64.exe` | `veestadesk-<version>-x86_64.exe` (e.g. `veestadesk-1.5.6-x86_64.exe`) – portable self-extracting executable; it can run portable or install |
+| `veestadesk-windows-x64.msi` | `veestadesk-<version>-x86_64.msi` – MSI package |
 | `veestadesk-windows-x64-portable.zip` | the unpacked build directory (`veestadesk.exe`, `libveestadesk.dll`, Flutter files, drivers) |
 
 Upstream's arm64 build (`windows-11-arm`, Flutter 3.44.9) and the MSI/packer
@@ -109,7 +117,7 @@ client repository's workflow):
 - the `usbmmidd_v2` virtual display driver (x64 files kept, as upstream: a
   32-bit process cannot install the driver on 64-bit Windows);
 - checks that `veestadesk.exe`, `sciter.dll` and the self-extractor are
-  32-bit PE files and that `--version` reports 1.5.5;
+  32-bit PE files and that `--version` reports the product version (1.5.6);
 - no MSI, no signing.
 
 | Artifact | Content |
@@ -123,7 +131,11 @@ and fewer features than the Flutter UI. Its About box matches the Flutter one
 the credit line the Sciter engine asks for; links come from the same
 build-time URLs, and the account entries are hidden without an API server
 (`src/ui.rs`, `src/ui/index.tis`). The self-updater looks for
-artifacts with arch `x86` and format `exe` for this build.
+artifacts with arch `x86` and format `exe` for this build
+(`veestadesk-<version>-x86-sciter.exe` in the update tree). Upstream's
+download code in the Sciter UI was removed: its notice only opens the
+download page, and installation is done by the same Rust updater as on x64
+when "Auto update" is on.
 
 ## 3. Prerequisites for a local build on Windows
 

@@ -2,12 +2,13 @@
 
 How the Veesta Desk identity is defined, how it is applied to the upstream
 sources, how it is verified, and how to change it (in particular, how to
-replace the temporary artwork with official company artwork).
+replace the artwork, for example with official company artwork).
 
-> **The artwork awaits the owner's choice.** On 2026-12-19 the owner rejected
-> the previous design. Four proposals (A–D) were drawn; option A is applied to
-> the builds for now and the others are kept for the owner to choose from
-> (section 7). None is approved as official company artwork yet.
+> **Artwork: option A, chosen by the owner.** On 2026-12-19 the owner
+> rejected the previous design; of the four proposals (A–D) drawn that day
+> the owner chose **A** ("Keep A"). It is in the masters and every build.
+> B–D remain in `branding/options/` as alternatives. The company may still
+> replace A with final official artwork if it wishes (section 7).
 
 ## 1. Naming conventions
 
@@ -54,8 +55,10 @@ and `crate::get_app_display_name()` (display); Dart `appName` and
    | `VEESTADESK_RELAY_SERVER` | `vd.veesta.net:21117` | relay derived from the ID server |
    | `VEESTADESK_API_SERVER` | — | no API/account features (account pages hidden unless the user enters an API server) |
    | `VEESTADESK_SERVER_PUBLIC_KEY` | `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=` | no server key compiled in |
-   | `VEESTADESK_UPDATE_URL` | — | no version check (client and server) |
-   | `VEESTADESK_UPDATE_GITHUB_REPO`, `VEESTADESK_UPDATE_PUBLIC_KEY`, `VEESTADESK_UPDATE_KEY_ID` | — | self-update refuses (fail-closed) |
+   | `VEESTADESK_UPDATE_BASE_URL` | `http://vd.veesta.net:21114/updates` (company server, [SELF_UPDATE.md](SELF_UPDATE.md)) | no client version check, update settings hidden |
+   | `VEESTADESK_UPDATE_URL` | client: `<base>/latest.json`; server: — | client: falls back to `<base>/latest.json`; server: no version check |
+   | `VEESTADESK_UPDATE_GITHUB_REPO` | — | the base URL above is used (when set, it means the base `https://github.com/owner/name`) |
+   | `VEESTADESK_UPDATE_PUBLIC_KEY`, `VEESTADESK_UPDATE_KEY_ID` | the company release key, `2026-ed25519-main` | no trusted key: self-update refuses (fail-closed) |
    | `VEESTADESK_WEBSITE_URL` | `https://www.veesta.com` | |
    | `VEESTADESK_SUPPORT_URL` | `https://www.veesta.com/docs/en/technical-support` | |
    | `VEESTADESK_DOCS_URL` | `https://www.veesta.com/docs/en` | help links derived from it |
@@ -159,8 +162,10 @@ In `src/common.rs`, `src/updater.rs`, `src/updater/*`, `src/update_metadata.rs`,
 `src/manual_update.rs`, `res/update/*` and `src/flutter_ffi.rs`, a GitHub
 `/releases/` URL is the product's own release location (or a URL-policy test
 fixture), not a reference to the upstream project, so the upstream-URL
-protection is lifted there and the URL is mapped. The real repository is
-supplied at build time (`VEESTADESK_UPDATE_GITHUB_REPO`, empty by default).
+protection is lifted there and the URL is mapped. The default release
+location is the company server's tree (`VEESTADESK_UPDATE_BASE_URL`,
+`http://vd.veesta.net:21114/updates`); a GitHub repository can be named
+instead at build time (`VEESTADESK_UPDATE_GITHUB_REPO`, empty by default).
 
 ### 3.4 MSI component GUIDs
 
@@ -277,13 +282,15 @@ contact sheet comparing them in `reports/screenshots/icon-options.png`:
 
 | Option | Idea |
 | --- | --- |
-| A | bold white "VD" monogram on a blue → cyan tile — **currently applied** |
+| A | bold white "VD" monogram on a blue → cyan tile — **chosen by the owner (2026-12-19) and applied** |
 | B | layered two-tone "VD" on an amber → rose tile |
 | C | "VD" where the D is a monitor, on a navy tile |
 | D | free-standing slanted "VD" ligature in violet and cyan, no tile |
 
-Option A is in the masters and in every build until the owner chooses. To
-switch, copy `option-X.svg`, `option-X-mono.svg` and `option-X-logo.svg` over
+Asked which proposal to use, the owner answered "Keep A" (2026-12-19), so
+option A is the chosen design; it is no longer provisional. It is still not
+company-supplied artwork: if the company later provides official files, or
+wants one of the alternatives B–D after all, copy `option-X.svg`, `option-X-mono.svg` and `option-X-logo.svg` over
 the masters in `branding/icons/` and `branding/logos/`, rebuild
 `veestadesk-logo-header.svg` from the logo, set `ICON_BG` in
 `scripts/branding/generate-assets.py` to the tile colour (A `#2563eb`,
@@ -291,9 +298,9 @@ B `#f97316`, C `#0f2546`, D `#ffffff`) and run the generator.
 
 Whatever is in `branding/icons/` and `branding/logos/` (the masters below)
 is what `generate-assets.py` uses to produce every icon and logo in the
-client and server trees; once a design is chosen, its files replace those
-masters and the assets are regenerated (section 7.4). The masters are not
-official Veesta artwork. The upstream artwork has been removed from both
+client and server trees; if the design changes again, the new files replace
+those masters and the assets are regenerated (section 7.4). The masters are
+the owner-chosen design A, not artwork supplied by the company's designers. The upstream artwork has been removed from both
 trees; the audit verifies that every generated file differs from the
 upstream file.
 

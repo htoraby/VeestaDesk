@@ -6,7 +6,7 @@
 #   artifacts/SHA256SUMS, artifacts/MANIFEST.md
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../env.sh"
-A="$ARTIFACTS_DIR"; mkdir -p "$A/client/linux" "$A/server/linux"
+A="$ARTIFACTS_DIR"; mkdir -p "$A/client/linux" "$A/server/linux" "$A/updates"
 shopt -s nullglob
 for f in "$CLIENT_DIR"/veestadesk-*.deb; do
   v="$(dpkg-deb -f "$f" Version)"; cp -p "$f" "$A/client/linux/veestadesk-$v-linux-x86_64.deb"
@@ -19,7 +19,7 @@ for f in "$CLIENT_DIR"/veestadesk-*.x86_64-suse.rpm; do
 done
 [ -n "$(ls "$A"/server/linux/veestadesk-server-*.tar.gz 2>/dev/null)" ] || log "note: no server archive yet (scripts/release/package-server.sh)"
 cd "$A"
-find client server -type f ! -name '.gitkeep' | LC_ALL=C sort | xargs -r sha256sum > SHA256SUMS
+find client server updates -type f ! -name '.gitkeep' | LC_ALL=C sort | xargs -r sha256sum > SHA256SUMS
 {
   echo "# Veesta Desk release artifacts"
   echo

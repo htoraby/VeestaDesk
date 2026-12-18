@@ -19,8 +19,10 @@ pages under `www.veesta.com`) and the defaults: the **company's own server**
 (ID server `vd.veesta.net:21116`, relay `vd.veesta.net:21117` and its public
 key) is compiled into the client and used internally whenever the user has
 not entered a server (it is never filled into Settings), no upstream server is ever
-used, there is **no API or update server**, and self-update is off unless a
-build supplies its own release repository and signing key. The server also
+used, and there is **no API server**. Since 2026-12-19 (client 1.5.6) clients
+**update themselves from the company server**: `veestadesk-hbbs` serves signed
+release files on TCP 21114 and installed Windows clients download, verify and
+install new versions ([SELF_UPDATE.md](SELF_UPDATE.md)). The server also
 supports **Change ID**, which upstream's open-source server does not.
 
 ## Documents
@@ -30,9 +32,10 @@ supports **Change ID**, which upstream's open-source server does not.
 | [BUILD_LINUX.md](BUILD_LINUX.md) | Building the Linux x86-64 client and its `.deb` on Ubuntu 24.04 with the workspace scripts |
 | [BUILD_WINDOWS.md](BUILD_WINDOWS.md) | Building the Windows client (x64 Flutter; 32-bit Sciter build in progress) |
 | [BUILD_SERVER.md](BUILD_SERVER.md) | Building the server (glibc and static musl), running its tests |
-| [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md) | Installing the server on a systemd Linux host, layout, ports, clients behind a restrictive firewall, backup, update, uninstall, running without systemd |
+| [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md) | Installing the server on a systemd Linux host, layout, ports, clients behind a restrictive firewall, backup, update, upgrading or migrating an existing server in one step (`server-upgrade.sh`), uninstall, running without systemd |
 | [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md) | `veestadesk-server.conf`, command-line options, environment variables, the key pair, relay settings, Change ID, `veestadesk-utils` |
-| [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md) | The built-in server, pointing clients at another server (UI, command line, build-time `VEESTADESK_*` variables), changing the ID, account pages, file locations, URL scheme, how clients learn about updates |
+| [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md) | The built-in server, pointing clients at another server (UI, command line, build-time `VEESTADESK_*` variables), changing the ID, account pages, file locations, URL scheme, how clients learn about updates (summary) |
+| [SELF_UPDATE.md](SELF_UPDATE.md) | Client self-update from the company server: how it works, the release key, the release checklist (`set-version.sh`, `make-update-bundle.sh`, `publish-update.sh`), server requirements, security, troubleshooting |
 | [DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md) | Status of container deployment (deferred) and what it would take |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Problems met during the work and their fixes, plus common operational problems |
 | [BRANDING_GUIDE.md](BRANDING_GUIDE.md) | How the rebranding is done (rules, artwork, audit) |
@@ -78,12 +81,12 @@ Other workspace directories:
 scripts/env.sh           pinned upstream revisions and tool versions (read by every script)
 scripts/setup/           system packages, Rust, Flutter, vcpkg, sources, submodules
 scripts/build/           build-server.sh, generate-bridge.sh, build-client-linux.sh
-scripts/test/            run-server-tests.sh, integration-test.sh, branding-audit.py
-scripts/release/         export-sources.sh
+scripts/test/            run-server-tests.sh, integration-test.sh, branding-audit.py, update-e2e-test.sh, test-server-upgrade.sh
+scripts/release/         export-sources.sh, set-version.sh, make-update-bundle.sh, server-upgrade.sh
 scripts/branding/        rebrand.py, rules.py, allowlist.py, generate-assets.py
-branding/                artwork masters used by generate-assets.py (proposal A applied, B–D in branding/options; see BRANDING_GUIDE.md section 7)
+branding/                artwork masters used by generate-assets.py (proposal A, chosen by the owner on 2026-12-19; B–D in branding/options; see BRANDING_GUIDE.md section 7)
 toolchains/              Flutter SDKs, vcpkg, private CMake, cargo target dir (not tracked)
-artifacts/               release binaries and packages
+artifacts/               release binaries and packages; artifacts/updates/ holds signed self-update bundles
 ```
 
 ## Where to start
@@ -100,6 +103,11 @@ artifacts/               release binaries and packages
 - **Connect clients to it**: stock clients use the company server without
   configuration; for any other server see
   [CLIENT_CONFIGURATION.md](CLIENT_CONFIGURATION.md).
+- **Upgrade the company server / publish a client update**:
+  [SERVER_INSTALLATION.md](SERVER_INSTALLATION.md#updating-or-migrating-an-existing-server-in-one-step),
+  then [SELF_UPDATE.md](SELF_UPDATE.md#4-publishing-a-release--checklist).
+  The build environment cannot reach the server over SSH, so these steps are
+  run by the owner on the server.
 - **Build the client**: [BUILD_LINUX.md](BUILD_LINUX.md) (or
   [BUILD_WINDOWS.md](BUILD_WINDOWS.md)). To ship clients for a different
   server, set `VEESTADESK_ID_SERVER` and `VEESTADESK_SERVER_PUBLIC_KEY` at
@@ -123,7 +131,8 @@ Linux x86-64 is built and tested in this workspace (on Ubuntu 24.04); the
 Windows x64 client is built on GitHub Actions. Results, including those for
 the changes of 2026-12-18 (built-in server, Change ID, About page, account
 pages, the since rejected placeholder icon) and 2026-12-19 (built-in server
-by name, no "set up your own server" text): see [TEST_REPORT.md](../reports/TEST_REPORT.md),
+by name, no "set up your own server" text, self-update, server upgrade
+script): see [TEST_REPORT.md](../reports/TEST_REPORT.md),
 [BUILD_REPORT.md](../reports/BUILD_REPORT.md) and
 [PROJECT_STATUS.md](../reports/PROJECT_STATUS.md). The server systemd units
 pass `systemd-analyze verify` but were **not run under systemd** (the build
@@ -133,4 +142,5 @@ Not built or tested here: macOS, Android and iOS clients; the Windows
 client on a real Windows machine; the 32-bit Windows (Sciter) build
 (workflow added; result pending — see `reports/BUILD_REPORT.md`); the
 client RPM; the server `.deb` packages in `veestadesk-server/debian/`;
-anything that needs a running systemd; container images.
+anything that needs a running systemd; container images; downloading and
+installing a self-update on Windows.

@@ -183,7 +183,10 @@ The server reads the same `VEESTADESK_*` compile-time variables through its
 `VEESTADESK_UPDATE_URL`. When it is set, `veestadesk-hbbs` posts a daily
 version check to that URL and logs when a newer version exists. When it is
 not set (the default and the build made here) the server makes no such
-request at all.
+request at all. The client update variables (`VEESTADESK_UPDATE_BASE_URL`,
+`VEESTADESK_UPDATE_PUBLIC_KEY`, …) do not affect the server: it serves
+whatever is in its `--updates-dir` on TCP 21114 regardless
+([SELF_UPDATE.md](SELF_UPDATE.md)).
 
 ## Notes
 

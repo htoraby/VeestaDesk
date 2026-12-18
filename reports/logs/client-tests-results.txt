@@ -1,5 +1,5 @@
 PASS  hbb_common-branding: 5 tests passed
-PASS  lib: 283 tests passed
+PASS  lib: 298 tests passed
 PASS  scrap: 20 tests passed
 PASS  clipboard: 21 tests passed
 PASS  flutter test: +203 ~1: All tests passed

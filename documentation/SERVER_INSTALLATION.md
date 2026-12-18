@@ -27,22 +27,29 @@ Open these in your firewall (the scripts do not touch firewall rules):
 
 | Port | Protocol | Program | Use |
 | --- | --- | --- | --- |
+| 21114 | TCP | `veestadesk-hbbs` | client update files (read-only HTTP, `/updates/`; see [SELF_UPDATE.md](SELF_UPDATE.md)) |
 | 21115 | TCP | `veestadesk-hbbs` | NAT type test |
 | 21116 | TCP **and UDP** | `veestadesk-hbbs` | ID registration, heartbeat, hole punching, connection requests |
 | 21117 | TCP | `veestadesk-hbbr` | relay |
 | 21118 | TCP | `veestadesk-hbbs` | WebSocket (web clients) |
 | 21119 | TCP | `veestadesk-hbbr` | WebSocket relay |
 
-In short: TCP 21115-21119 and UDP 21116. These follow from the ports in the
-configuration: `veestadesk-hbbs` uses `HBBS_PORT` (TCP+UDP), `HBBS_PORT-1`
-and `HBBS_PORT+2`; `veestadesk-hbbr` uses `HBBR_PORT` and `HBBR_PORT+2`.
-Port 21114 (API) is not served by this server. 21118 and 21119 are only
-needed for WebSocket clients.
+In short: TCP 21114-21119 and UDP 21116. These follow from the ports in the
+configuration: `veestadesk-hbbs` uses `HBBS_PORT` (TCP+UDP), `HBBS_PORT-1`,
+`HBBS_PORT-2` (update files) and `HBBS_PORT+2`; `veestadesk-hbbr` uses
+`HBBR_PORT` and `HBBR_PORT+2`. Port 21114 carries only the client update
+files (since the server package of 2026-12-19); the upstream commercial
+server's API, which also uses 21114, is **not** provided. If you turn the
+update files off (`--updates-dir none`), 21114 need not be open. 21118 and
+21119 are only needed for WebSocket clients.
+
+Remember the hosting provider's own firewall (security group / cloud
+firewall) as well as the one on the machine.
 
 Example with `ufw`:
 
 ```bash
-sudo ufw allow 21115:21119/tcp
+sudo ufw allow 21114:21119/tcp
 sudo ufw allow 21116/udp
 ```
 
@@ -170,6 +177,7 @@ too.
 | `/opt/veestadesk-server/deploy/` | management scripts, `veestadesk-server.conf.default` | root, 0755 |
 | `/etc/veestadesk-server/veestadesk-server.conf` | configuration (see [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md)) | root:veestadesk, 0640 |
 | `/var/lib/veestadesk-server/` | working directory of both services: `id_ed25519`, `id_ed25519.pub`, `db_v2.sqlite3` (peer database) | veestadesk, 0750 |
+| `/var/lib/veestadesk-server/updates/` | client update files served on TCP 21114 (created by `publish-update.sh`; public, no secrets) | veestadesk |
 | `/var/log/veestadesk-server/` | `hbbs.log`, `hbbs.error`, `hbbr.log`, `hbbr.error` | veestadesk, 0750 |
 | `/var/backups/veestadesk-server/` | archives written by `backup.sh` | root, 0700 |
 | `/etc/systemd/system/veestadesk-hbbs.service`, `veestadesk-hbbr.service` | units | root, 0644 |
@@ -255,9 +263,12 @@ From another machine (or the server, using its public address):
 /opt/veestadesk-server/bin/veestadesk-utils doctor id.example.net
 ```
 
-It resolves the name and tries TCP 21114-21119. Expect `ERROR` for 21114
-(API, not provided by this server) and `OK` for the others. UDP 21116 is not
-checked by `doctor`.
+It resolves the name and tries TCP 21114-21119. `doctor` still labels 21114
+"API" (the upstream name); on this server that port carries the client update
+files, so expect `OK` for all of them once 21114 is open in the firewall
+(`ERROR` for 21114 if it is closed or `--updates-dir none` is set). UDP 21116
+is not checked by `doctor`. To check the update files directly:
+`curl http://vd.veesta.net:21114/updates/latest.json`.
 
 ## Daily operation
 
@@ -270,7 +281,8 @@ All scripts are in `/opt/veestadesk-server/deploy/` and need root (except
 | `status.sh` | versions, `active`/`enabled` state of the units (or matching processes without systemd), listening sockets, public key |
 | `logs.sh [-f] [-n LINES] [hbbs\|hbbr\|all]` | `tail` (or `tail -F` with `-f`) of the log files; default 100 lines of all |
 | `configure.sh --show` / `configure.sh [options]` | show or change the configuration, then restart (see [SERVER_CONFIGURATION.md](SERVER_CONFIGURATION.md)) |
-| `backup.sh [OUTPUT_DIR]` | archive configuration and data |
+| `backup.sh [--with-updates] [OUTPUT_DIR]` | archive configuration and data (client update files only with `--with-updates`) |
+| `publish-update.sh BUNDLE\|URL`, `--list`, `--set-latest X.Y.Z`, `--remove X.Y.Z` | publish client update files ([SELF_UPDATE.md](SELF_UPDATE.md)) |
 | `update.sh --bin-dir DIR` | replace the binaries |
 | `uninstall.sh [--purge]` | remove the installation |
 
@@ -288,7 +300,9 @@ Writes `veestadesk-server-backup-<UTC timestamp>.tar.gz` (created with umask
 077) containing `etc/` (the configuration directory), `data/` (key pair and
 database; `*.sqlite3` files are copied with `sqlite3 .backup` for a
 consistent copy while running, or copied as-is if `sqlite3` is not
-installed; WAL/SHM files are skipped) and `VERSION`. **The archive contains
+installed; WAL/SHM files are skipped) and `VERSION`. The client update files
+in `data/updates/` are left out unless `--with-updates` is given (they can be
+re-published from their bundles). **The archive contains
 the private key**; store it accordingly. Back up at least once after the
 first start: if the key pair is lost, every client has to be given a new
 key — for the company server, whose key is compiled into the clients, that
@@ -331,7 +345,107 @@ without `--bin-dir` when run from `/opt/veestadesk-server/deploy/`). Then it:
 Configuration, data, units and the management scripts are not changed. If a
 new release changes the units or scripts, re-run `install.sh` from the new
 tree (it keeps the existing configuration). The rollback path is untested
-(no systemd here).
+(no systemd here). The one-step script below does all of this, including
+refreshing the scripts and units.
+
+## Updating or migrating an existing server in one step
+
+`scripts/release/server-upgrade.sh` (a copy is in
+`artifacts/server/linux/server-upgrade.sh`) brings a production server to the
+current Veesta Desk Server release in one command, **whatever runs there
+now**, and keeps the server's **key pair** (shipped clients have its public
+key compiled in) and its **peer database**. It is the recommended way to
+update the company server `vd.veesta.net`.
+
+> The build environment cannot open SSH connections to the server, so these
+> commands are run **by the owner** on the server.
+
+### What it detects
+
+- an earlier **Veesta Desk Server** installation in `/opt/veestadesk-server`
+  → *update* mode (runs the release's `deploy/update.sh`, then refreshes the
+  management scripts in `/opt/veestadesk-server/deploy` and the unit files);
+- an **upstream RustDesk server** (`hbbs`/`hbbr`) started by **systemd
+  units**, in **Docker containers**, under **pm2**, or as **bare processes**
+  → *migrate* mode: installs the package, carries the old server's options
+  (ports, relay address, key setting, bandwidth limits, …) over to
+  `/etc/veestadesk-server/veestadesk-server.conf`, stops the old server,
+  copies its key pair and database to `/var/lib/veestadesk-server`, starts
+  and checks the new services, and disables the old ones at boot. Nothing
+  old is deleted or uninstalled;
+- nothing at all → *fresh install*, which creates a **new** key pair that
+  shipped clients reject; it asks you to type `FRESH` first.
+
+**Key check.** Before changing anything it reads the public key of the key
+pair it would carry over and **refuses** if that is not the key compiled into
+the clients (`b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=`), or if no key
+pair is found. It never prints the private key.
+
+It needs systemd on the server and refuses processes run by supervisors it
+does not handle (supervisord, runit, s6, monit, Podman, Kubernetes, LXC). It
+does not touch firewalls, other services or the network configuration —
+**open TCP 21114** yourself for the client update files (see
+[Ports](#ports)).
+
+### Running it
+
+On the server (as a user with `sudo`):
+
+```bash
+curl -fLO https://github.com/htoraby/VeestaDesk/raw/<branch>/scripts/release/server-upgrade.sh
+sudo bash server-upgrade.sh --dry-run    # shows what it found and the numbered plan; changes nothing
+sudo bash server-upgrade.sh              # does it; asks you to type "yes" first
+```
+
+`<branch>` is the branch of `htoraby/VeestaDesk` that holds the release (the
+script downloads the server archive from the same place by default and
+checks its SHA-256 against `artifacts/SHA256SUMS`). Read the `--dry-run`
+plan before the real run.
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | detect and print the plan, change nothing |
+| `--yes` | do not ask for confirmation |
+| `--tarball FILE` | use this `veestadesk-server-<ver>-linux-x86_64.tar.gz` instead of downloading (default: such a file next to the script or in the current directory) |
+| `--expected-key KEY` | public key the carried-over key pair must have (default: the one compiled into the clients) |
+| `--force-key` | continue although the key differs (clients will then **not** accept the server) |
+| `--keep-old-enabled` | stop the old server but do not disable it at boot (it would compete for the ports after a reboot) |
+| `--allow-fresh` | allow a fresh install with a new key pair without asking |
+| `--help` | show the usage |
+
+### Backup, log and rollback
+
+- **Backup** (migration): `/root/veestadesk-server-upgrade-<timestamp>/`,
+  mode 0700: key pair, database, old command lines and environment, old unit
+  files or `docker inspect` output. **It contains the private key**; keep it
+  secret. In update mode `deploy/update.sh` also writes its usual backup to
+  `/var/backups/veestadesk-server`.
+- **Log:** `/var/log/veestadesk-server-upgrade-<timestamp>.log` (no secrets).
+- **Automatic rollback:** if anything fails after the old server was
+  stopped, the new services are stopped and disabled and **exactly what was
+  stopped is started again** (units, containers, pm2 processes, bare
+  processes), with their boot settings restored. The new package stays
+  installed but disabled.
+- At the end it prints a summary and the commands to roll back **by hand**.
+
+### What it cannot do
+
+- **Docker Compose projects** and starts from **`/etc/rc.local` or cron**
+  are only **warned about**: the script stops the containers / processes and
+  disables Docker restart policies, but `docker compose up` in that project,
+  or the rc.local/cron entry, would start the old server again. Remove or
+  edit those yourself after a successful upgrade.
+- Options of the old server it does not know are listed as "NOT carried
+  over" in the plan.
+- It does not publish client updates; do that afterwards with
+  `publish-update.sh` ([SELF_UPDATE.md](SELF_UPDATE.md)).
+
+**Test status:** the script is exercised by `scripts/test/test-server-upgrade.sh`
+in a staged root on the build machine, without systemd (so the
+`systemctl` steps, `deploy/start.sh` after the switch and pm2 are not
+exercised there). Results: [`reports/TEST_REPORT.md`](../reports/TEST_REPORT.md).
+Its first run on the real server is the first run with systemd; use
+`--dry-run` first.
 
 ## Uninstall
 
@@ -373,7 +487,8 @@ needed.
 ## Not tested
 
 - Starting, stopping, restarting, enabling and the update rollback under
-  systemd (no systemd in the build container).
+  systemd (no systemd in the build container); the same applies to the
+  systemd parts of `server-upgrade.sh`.
 - The `veestadesk-server-*` Debian packages in `veestadesk-server/debian/`
   (not built).
 - Distributions other than Ubuntu 24.04, other architectures, Windows.

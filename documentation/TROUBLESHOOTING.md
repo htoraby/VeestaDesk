@@ -176,9 +176,11 @@ id = '700800900'
 ### Clients cannot register, or connections time out
 
 1. From the client's network, check the TCP ports:
-   `veestadesk-utils doctor id.example.net`. 21115-21119 should be `OK`
-   (21114 is expected to fail). `doctor` does not test UDP: make sure **UDP
-   21116** is open too.
+   `veestadesk-utils doctor id.example.net`. 21115-21119 should be `OK`;
+   21114 (client update files; `doctor` calls it "API") is `OK` when it is
+   open and not turned off with `--updates-dir none`, and is not needed for
+   connections. `doctor` does not test UDP: make sure **UDP 21116** is open
+   too.
 2. On the server: `sudo /opt/veestadesk-server/deploy/status.sh` (services
    active, sockets listening) and `logs.sh -n 200`.
 3. If the ID server runs on a port other than 21116, clients must use
@@ -213,6 +215,15 @@ IPC (`/tmp/VeestaDesk-<uid>/`). If no service process is running, start it
 (systemd: `systemctl start veestadesk`; otherwise `veestadesk --server` as in
 the integration test) and repeat the command.
 
+### Clients do not offer a new version / the update fails
+
+See the troubleshooting table in [SELF_UPDATE.md](SELF_UPDATE.md#9-troubleshooting).
+The quickest check, from the client's network:
+`curl http://vd.veesta.net:21114/updates/latest.json` must return
+`{"url":"http://vd.veesta.net:21114/updates/releases/tag/X.Y.Z"}` with a
+version higher than the client's. Clients of 1.5.5 and older never check
+for updates and must be upgraded by hand once.
+
 ## Command-line messages
 
 | Message | Meaning |
@@ -234,6 +245,12 @@ the integration test) and repeat the command.
 | A port is already in use | another instance (or a test) is running. The smoke and integration tests use the default ports; stop the service before running them. |
 | `version 'GLIBC_2.34' not found` (server) or `GLIBC_2.38` (client) | the binary is newer than the system's glibc. For the server use the static musl build; the client needs a distribution at least as new as Ubuntu 24.04 ([BUILD_LINUX.md](BUILD_LINUX.md#glibc-compatibility)). |
 | Clients without the key can connect | `KEY` is empty in `veestadesk-server.conf` (no check). Set it to `_` and restart. |
+| `hbbs.log`: `update files: not served, cannot listen on tcp :21114: …` | another program uses TCP 21114 (for example a leftover web server or the commercial upstream server's API). Free the port and restart, or set `--updates-dir none` in `HBBS_EXTRA_ARGS`. The ID server keeps running either way. |
+| `curl …:21114/updates/latest.json` gives 404 | no release published yet (or published with `--keep-latest`): `sudo /opt/veestadesk-server/deploy/publish-update.sh --list` |
+| `publish-update.sh` refuses a bundle | the bundle failed a check (links, `..`, missing `veestadesk-update.json`/`.sig`, `latest.json` naming a release that is not there) or the version is already published (use a higher version, or `--replace`). Rebuild it with `scripts/release/make-update-bundle.sh`. |
+| `server-upgrade.sh`: `the key pair to carry over has public key …, but the expected key is …` / `no usable key pair (id_ed25519) was found` | the server's key pair is not the one compiled into the clients; nothing was changed. Find the right `id_ed25519` (backups) before continuing; `--force-key` only if you really ship clients with the other key. |
+| `server-upgrade.sh`: `systemd is not running on this host` / a process "supervised by …" or "runs in a container runtime this script does not handle" | the script needs systemd and handles only systemd units, Docker, pm2 and plain processes; migrate by hand ([SERVER_INSTALLATION.md](SERVER_INSTALLATION.md)). |
+| `server-upgrade.sh`: `THE UPGRADE FAILED AND WAS ROLLED BACK` | the old server was restarted; read the log named in the message (`/var/log/veestadesk-server-upgrade-<timestamp>.log`) and the backup in `/root/veestadesk-server-upgrade-<timestamp>/`. |
 
 ## Test scripts
 
@@ -245,6 +262,7 @@ the integration test) and repeat the command.
 | `no non-loopback IPv4 address found` | the machine needs a non-loopback IPv4 address (see the relay loopback note above) |
 | `a Veesta Desk service is already running on this machine; refusing to interfere` | stop the running `veestadesk --server`/`--service` first |
 | `veestadesk is not installed and no .deb was found` | build the client or pass `--deb FILE` |
+| `--bundle FILE (made by scripts/release/make-update-bundle.sh) is required` (`update-e2e-test.sh`) | make a signed bundle for a version higher than the client's first; the test also needs root, `unshare`, `ip`, Xvfb, xdotool, ImageMagick, dbus-run-session and curl |
 
 Use `--keep` to keep the test's working directory (`/tmp/veesta-it`) for
 inspection; logs and screenshots of each run are in

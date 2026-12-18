@@ -1,5 +1,4 @@
-binaries: /home/user/VeestaDesk/veestadesk-server/target/release
-PASS  cargo test (9 tests passed)
+binaries: /home/user/VeestaDesk/artifacts/server/linux/bin
 PASS  veestadesk-hbbs --version
 PASS  veestadesk-hbbr --version
 PASS  veestadesk-utils version
@@ -7,12 +6,14 @@ PASS  hbbs help names the product
 PASS  hbbr help names the product
 PASS  utils help names the product
 PASS  help keeps the upstream attribution
+PASS  hbbs help lists --updates-dir
 PASS  veestadesk-hbbs help has no other upstream branding
 PASS  veestadesk-hbbr help has no other upstream branding
 PASS  genkeypair produced a key pair
 PASS  validatekeypair accepts the pair
 PASS  validatekeypair rejects a mismatched pair
 PASS  hbbs generated its key pair (id_ed25519, id_ed25519.pub)
+PASS  TCP port 21114 is listening
 PASS  TCP port 21115 is listening
 PASS  TCP port 21116 is listening
 PASS  TCP port 21117 is listening
@@ -27,3 +28,5 @@ PASS  doctor reaches the local server
 PASS  server logs carry no upstream branding
 PASS  both servers still running after the checks
 PASS  peer database created
+PASS  hbbs serves client update files from ./updates
+PASS  update listener answers (404 before a release is published)

@@ -9,8 +9,9 @@ the user interface, on the command line, or compiled into your own build.
 Settings made by the user (UI, command line, imported configuration) take
 precedence over compiled-in defaults.
 
-The client is upstream RustDesk 1.5.5 with Veesta Desk identity and
-defaults; the configuration mechanisms themselves are upstream's.
+The client (product version 1.5.6) is based on upstream RustDesk 1.5.5 with
+Veesta Desk identity and defaults; the configuration mechanisms themselves
+are upstream's.
 
 ## The built-in server
 
@@ -25,7 +26,8 @@ server is addressed by a **host name** instead of its IP address:
 | Relay server | `vd.veesta.net:21117` |
 | Public key | `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=` |
 | API server | none |
-| Update (version-check) URL | none |
+| Client update files | `http://vd.veesta.net:21114/updates` (see [SELF_UPDATE.md](SELF_UPDATE.md)) |
+| Update release key | `tiL0rcwDV/C5RsIE7ytMTrDYsAsulMSYJ/GWlOXRho4=`, key id `2026-ed25519-main` |
 
 > **The DNS record is what connects clients to the server.**
 > `vd.veesta.net` must be an **A record pointing at the server,
@@ -233,8 +235,9 @@ so set them in the environment of the cargo step (e.g. before
 `scripts/build/build-client-linux.sh`). They are not read at run time.
 
 Most are defined in `libs/hbb_common/src/branding.rs`, the single definition
-of the product's names and build-time settings; the three update-signing
-variables are read in `src/common.rs` and `src/update_metadata.rs`.
+of the product's names and build-time settings, including the update
+variables; only `VEESTADESK_UPDATE_GITHUB_REPO` is read directly in
+`src/common.rs`.
 
 ### Server endpoints
 
@@ -282,12 +285,14 @@ keep it.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VEESTADESK_UPDATE_URL` | none | version-check endpoint. Unset = no version check is ever made. |
-| `VEESTADESK_UPDATE_GITHUB_REPO` | none | `owner/name` of the GitHub repository whose signed releases the updater accepts (letters, digits, `-`, `_`, `.`). |
-| `VEESTADESK_UPDATE_PUBLIC_KEY` | none | base64 of the 32-byte Ed25519 public key that signs update metadata. |
-| `VEESTADESK_UPDATE_KEY_ID` | none | key id written into the signature file; must be non-empty. |
+| `VEESTADESK_UPDATE_BASE_URL` | `http://vd.veesta.net:21114/updates` | base of the release tree the client updates from. Empty = updates off (no check, update settings hidden). |
+| `VEESTADESK_UPDATE_GITHUB_REPO` | none | `owner/name`: shorthand for the base `https://github.com/owner/name` (GitHub Releases use the same layout); takes precedence over the base URL. |
+| `VEESTADESK_UPDATE_URL` | `<base>/latest.json` | explicit version-check URL. |
+| `VEESTADESK_UPDATE_PUBLIC_KEY` | the company release key | base64 of the 32-byte Ed25519 public key that signs update metadata. |
+| `VEESTADESK_UPDATE_KEY_ID` | `2026-ed25519-main` | key id written into the signature file; must be non-empty. |
 
-How they are used: [How clients learn about updates](#how-clients-learn-about-updates).
+How they are used: [How clients learn about updates](#how-clients-learn-about-updates)
+and [SELF_UPDATE.md](SELF_UPDATE.md).
 
 ### Web pages and source
 
@@ -310,63 +315,36 @@ Sciter UI, `src/ui/index.tis`); they do not go through these variables.
 
 ## How clients learn about updates
 
-Nothing is hosted yet, so a stock build never checks for updates. The
-mechanism, as implemented:
+Since version 1.5.6 (2026-12-19) a stock client updates itself from the
+company server; the full description, the release procedure and
+troubleshooting are in [SELF_UPDATE.md](SELF_UPDATE.md). In short:
 
-1. **Version check** (`do_check_software_update()` in `src/common.rs`,
-   request built by `version_check_request()` in `libs/hbb_common/src/lib.rs`).
-   It runs only when the build has both `VEESTADESK_UPDATE_URL` and a valid
-   `VEESTADESK_UPDATE_GITHUB_REPO` (`is_update_check_available()`), and the
-   user has not turned update checks off. The client sends an HTTP **POST**
-   with a JSON body to `VEESTADESK_UPDATE_URL`:
-
-   ```json
-   {"os": "<distribution id>", "os_version": "<version>", "arch": "x86_64",
-    "device_id": [<bytes of the device fingerprint>], "typ": "veestadesk-client"}
-   ```
-
-   The endpoint must answer with HTTP 2xx and JSON `{"url": "<release URL>"}`,
-   where the URL is exactly
-   `https://github.com/<owner>/<repo>/releases/tag/<release-id>` for the
-   repository in `VEESTADESK_UPDATE_GITHUB_REPO` (HTTPS, host `github.com`, no
-   port, credentials, query or fragment) and `<release-id>` is `X.Y.Z` or
-   `vX.Y.Z` with three numeric parts (`release_id_from_update_url()`,
-   `display_version_from_release_id()`). If that version is newer than the
-   client's, the client offers the update; anything else (other host, other
-   repository, malformed answer) is treated as "no update". The request
-   contains a device fingerprint, so the endpoint's operator receives it.
-   The server (`veestadesk-hbbs`) uses the same request with
-   `"typ": "veestadesk-server"` when built with `VEESTADESK_UPDATE_URL`.
+1. **Version check** (`do_check_software_update()` in `src/common.rs`). At
+   start-up, unless the user turned "Check for software update on startup"
+   off, the client makes a plain HTTP **GET** of `<base>/latest.json`
+   (`branding::update_check_url()`; by default
+   `http://vd.veesta.net:21114/updates/latest.json`). **No device
+   information is sent.** The answer is `{"url": "<base>/releases/tag/X.Y.Z"}`;
+   a URL that is not exactly below the base, or a version that is not three
+   plain numbers, counts as "no update". If `X.Y.Z` is higher than the
+   client's version, the "new version" notice is shown.
 2. **Self-update** (`src/updater.rs`, `src/updater/artifact.rs`,
-   `src/update_metadata.rs`). For the announced release the client downloads
-   two files from
-   `https://github.com/<owner>/<repo>/releases/download/<release-id>/`:
-   - `veestadesk-update.json` — metadata: `schema_version` 1, `app`
-     `"veestadesk"`, `package_id` `"veestadesk"`, `version` (= the release
-     version), `release_id` (= the tag), `published_at`, `signature_key_id`,
-     and `artifacts`, a list of `{platform, arch, format, url, file_name,
-     size, sha256}`;
-   - `veestadesk-update.json.sig` — JSON `{schema_version: 1, algorithm:
-     "ed25519", key_id, signature}`, where `signature` is the base64 Ed25519
-     signature of the bytes `"Veesta Desk update metadata v1\n"` followed by
-     the exact bytes of `veestadesk-update.json`, made with the private key
-     whose public half is `VEESTADESK_UPDATE_PUBLIC_KEY` and whose id is
-     `VEESTADESK_UPDATE_KEY_ID`.
+   `src/update_metadata.rs`; Windows installed clients only). The client
+   fetches `veestadesk-update.json` and `veestadesk-update.json.sig` from
+   `<base>/releases/download/X.Y.Z/`, verifies the Ed25519 signature with the
+   compiled-in release key (`VEESTADESK_UPDATE_PUBLIC_KEY` /
+   `VEESTADESK_UPDATE_KEY_ID`), picks the one installer meant for it
+   (`windows`/`x86_64`/`exe` or `msi` for MSI installs, `windows`/`x86`/`exe`
+   for the 32-bit Sciter build), checks its size and SHA-256 against the
+   signed metadata and installs it. Linux and portable clients only show the
+   notice and a link to the download page; there is no self-install on
+   Linux.
 
-   Exactly one artifact must match the running client (platform `windows` /
-   `macos`, arch `x86_64` / `aarch64`, or `x86` for the 32-bit Sciter build;
-   format `exe`, `msi` (Windows MSI installs) or `dmg`), its `url` must be
-   that release-download prefix plus `file_name`, and the download must have
-   the stated size and SHA-256. The release must therefore contain the two
-   metadata files and every installer listed in them. Linux has no
-   self-update (format `unknown`); the version check can still tell the user
-   about a new release.
-
-Without `VEESTADESK_UPDATE_PUBLIC_KEY` and `VEESTADESK_UPDATE_KEY_ID` every
-signature check fails, so self-update is off even if the version check is
-configured. The upstream project's release key is deliberately not trusted,
-so a Veesta Desk client never installs upstream binaries. Test status: see
-`reports/TEST_REPORT.md`.
+Plain HTTP is acceptable because nothing downloaded is trusted before the
+signature check. The upstream project's release key is deliberately not
+trusted, so a Veesta Desk client never installs upstream binaries. Clients
+of 1.5.5 and older have no update check and must be upgraded by hand once.
+Test status: see `reports/TEST_REPORT.md`.
 
 ## Names and identifiers
 
@@ -438,3 +416,6 @@ in the tests here.
   the machine; choose a strong one.
 - The client never talks to the upstream project's ID, relay, API or update
   services, whatever is configured or not.
+- Updates are installed only when signed with the Veesta Desk release key;
+  its secret half must be kept by the owner
+  ([SELF_UPDATE.md](SELF_UPDATE.md#3-the-release-key)).

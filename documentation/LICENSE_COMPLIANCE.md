@@ -92,7 +92,13 @@ reviewed with counsel before distribution. This document does not decide it.
 ## 5. Obligations when distributing binaries (AGPL-3.0 §§4–6)
 
 Every Veesta Desk binary or package (deb, rpm, MSI, DMG, APK, tarball,
-container image) is a conveyance of object code. For each one:
+container image) is a conveyance of object code. This includes the
+installers handed out by the **self-update tree** on the company server
+(`http://vd.veesta.net:21114/updates/`, [SELF_UPDATE.md](SELF_UPDATE.md)):
+publishing a release there distributes it to every client that installs it,
+so the source offer below applies to those installers too — build them with
+`VEESTADESK_SOURCE_URL` set, and keep the source of each published version
+available for as long as it is offered. For each one:
 
 1. **Licence text and notices** (§4, §5): include the AGPL-3.0 text and the
    copyright/derivative notices with the program, keep all upstream notices,
@@ -130,6 +136,7 @@ container image) is a conveyance of object code. For each one:
 | 32-bit Windows build bundles the proprietary `sciter.dll` | `.github/workflows/build-windows.yml`, job `build-windows-x86` | check Sciter's redistribution terms and review with counsel before distributing that build |
 | No consolidated notice for Rust crates and vcpkg libraries | only Flutter's `NOTICES.Z` is generated | generate a third-party notice file (e.g. with a cargo licence-collection tool over `Cargo.lock`, plus the vcpkg `share/*/copyright` files) and ship it |
 | Server release tarball | contains `LICENSE`, `NOTICE.md`, `README.md` | none (verify on each release) |
+| Self-update installers carry no separate source offer | the release page `updates/releases/tag/X.Y.Z/index.html` written by `scripts/release/make-update-bundle.sh` lists only the installers and their SHA-256 | set `VEESTADESK_SOURCE_URL` in the builds (About page link); optionally add a source link to the release page |
 
 ## 6. Running a modified server for others (AGPL-3.0 §13)
 
@@ -157,9 +164,11 @@ client if it is ever offered as a network service. Practical steps:
   Purslane Tech Pte. Ltd. or the RustDesk project.
 - Upstream digital signatures and signing keys are not reused: the
   self-updater no longer trusts the upstream release key and uses its own
-  signature context; no upstream code-signing certificate, Apple/Android
-  signing identity or server key is present or used. Veesta Desk releases
-  need their own signing keys (company decision).
+  signature context and the Veesta Desk release key (created 2026-12-19,
+  secret half held by the owner; [SELF_UPDATE.md](SELF_UPDATE.md#3-the-release-key));
+  no upstream code-signing certificate, Apple/Android signing identity or
+  server key is present or used. Authenticode code signing of the Windows
+  installers is still not configured (company decision).
 - The upstream public servers (`rs-ny.rustdesk.com`, `admin.rustdesk.com`,
   `api.rustdesk.com`) are not contacted by default, so the product does not
   use upstream infrastructure under the upstream name.
@@ -187,7 +196,7 @@ client if it is ever offered as a network service. Practical steps:
 - [ ] `NOTICE.md` present, lists the upstream base (tag and commit) and the modifications
 - [ ] `VEESTADESK_SOURCE_URL` set, so the About page shows a working "Source code" link (the derivative notice and licence link were removed from the Flutter About page at the owner's request; decision reviewed with counsel)
 - [ ] `LICENCE` and `NOTICE.md` present in `/usr/share/doc/veestadesk/` of every Linux package
-- [ ] Corresponding Source published for the exact release commits (client, server, both hbb_common fork branches, workspace scripts)
+- [ ] Corresponding Source published for the exact release commits (client, server, both hbb_common fork branches, workspace scripts), also for every version offered through the self-update tree
 - [ ] Server operators informed of AGPL §13 (README, NOTICE); hosted service links to its source
 - [ ] Package metadata declares `AGPL-3.0` (deb `copyright`, rpm `License`, PKGBUILD `license`, Debian server packages)
 - [ ] Third-party notice file generated from `Cargo.lock`, `pubspec.lock` and vcpkg; FFmpeg licence line checked

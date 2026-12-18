@@ -2,7 +2,9 @@
 
 This describes the reproducible build of the Veesta Desk client for Linux
 x86-64 on Ubuntu 24.04, using the scripts in the workspace. The result is
-`veestadesk-1.5.5.deb`. Everything below was run in this workspace; the
+`veestadesk-<version>.deb` (product version 1.5.6 at the time of writing,
+set with `scripts/release/set-version.sh`; the code is based on upstream
+1.5.5). Everything below was run in this workspace; the
 timings are the ones observed here.
 
 The build follows the upstream `build-rustdesk-linux` CI job (Flutter
@@ -202,14 +204,15 @@ and `pubspec.lock` on exit. Outputs: `src/bridge_generated.rs`,
 | --- | --- |
 | Core library | `veestadesk/target/release/liblibveestadesk.so` (the target dir is `toolchains/cargo-target-client`) |
 | Flutter bundle | `veestadesk/flutter/build/linux/x64/release/bundle/` (`veestadesk`, `lib/`, `data/`) |
-| Debian package | `veestadesk/veestadesk-1.5.5.deb` (28,088,674 bytes in this build) |
+| Debian package | `veestadesk/veestadesk-<version>.deb`, e.g. `veestadesk-1.5.6.deb` |
 
-`artifacts/client/linux/` is the intended place for release copies; copying
-there and writing checksums is not done yet (see PROJECT_STATUS).
+Release copies are in `artifacts/client/linux/` as
+`veestadesk-<version>-linux-x86_64.deb` (and `.rpm`, `-suse.rpm`), with sizes
+and SHA-256 in `artifacts/MANIFEST.md` and `artifacts/SHA256SUMS`.
 
 Package contents and behaviour:
 
-- package name `veestadesk`, version `1.5.5`, architecture `amd64`;
+- package name `veestadesk`, version `1.5.6` (the product version), architecture `amd64`;
 - application in `/usr/share/veestadesk/` (the executable, `lib/` with
   `libveestadesk.so`, `data/`), `libdrmtap` in `/usr/lib/veestadesk/`;
 - desktop entries `veestadesk.desktop` and `veestadesk-link.desktop` (the
@@ -227,8 +230,8 @@ Package contents and behaviour:
 Install it with:
 
 ```bash
-sudo apt install ./veestadesk/veestadesk-1.5.5.deb     # resolves dependencies
-# or: sudo dpkg -i veestadesk/veestadesk-1.5.5.deb
+sudo apt install ./veestadesk/veestadesk-1.5.6.deb     # resolves dependencies
+# or: sudo dpkg -i veestadesk/veestadesk-1.5.6.deb
 ```
 
 ## Timings observed here
@@ -272,10 +275,11 @@ variable keeps it. The full list, with meanings and defaults:
 | `VEESTADESK_RELAY_SERVER` | `vd.veesta.net:21117` | relay server; only used while the compiled-in ID server is used |
 | `VEESTADESK_API_SERVER` | none | API server URL (also enables the account pages) |
 | `VEESTADESK_SERVER_PUBLIC_KEY` | `b5I8qg5T2rx64RjCTC1UKl2DN3gxIxDGg2k6K0arFis=` | public key of that ID server (contents of `id_ed25519.pub`) |
-| `VEESTADESK_UPDATE_URL` | none | version-check endpoint |
-| `VEESTADESK_UPDATE_GITHUB_REPO` | none | `owner/name` of the release repository |
-| `VEESTADESK_UPDATE_PUBLIC_KEY` | none | base64 Ed25519 public key that signs update metadata |
-| `VEESTADESK_UPDATE_KEY_ID` | none | key id of that signing key |
+| `VEESTADESK_UPDATE_BASE_URL` | `http://vd.veesta.net:21114/updates` | release tree for client updates; empty = updates off ([SELF_UPDATE.md](SELF_UPDATE.md)) |
+| `VEESTADESK_UPDATE_GITHUB_REPO` | none | `owner/name`: shorthand for the base `https://github.com/owner/name` |
+| `VEESTADESK_UPDATE_URL` | `<base>/latest.json` | explicit version-check URL |
+| `VEESTADESK_UPDATE_PUBLIC_KEY` | the company release key (`tiL0rcwD…`) | base64 Ed25519 public key that signs update metadata |
+| `VEESTADESK_UPDATE_KEY_ID` | `2026-ed25519-main` | key id of that signing key |
 | `VEESTADESK_WEBSITE_URL` | `https://www.veesta.com` | product website |
 | `VEESTADESK_SUPPORT_URL` | `https://www.veesta.com/docs/en/technical-support` | support page |
 | `VEESTADESK_DOCS_URL` | `https://www.veesta.com/docs/en` | documentation base |

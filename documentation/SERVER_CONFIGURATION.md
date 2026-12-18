@@ -21,11 +21,11 @@ Apply changes with `/opt/veestadesk-server/deploy/restart.sh`, or use
 
 | Setting | Default | Passed as | Meaning |
 | --- | --- | --- | --- |
-| `HBBS_PORT` | `21116` | `veestadesk-hbbs -p ${HBBS_PORT}` | main TCP/UDP port of the ID server. It also listens on `HBBS_PORT-1` (TCP, NAT test) and `HBBS_PORT+2` (TCP, WebSocket). |
+| `HBBS_PORT` | `21116` | `veestadesk-hbbs -p ${HBBS_PORT}` | main TCP/UDP port of the ID server. It also listens on `HBBS_PORT-1` (TCP, NAT test), `HBBS_PORT+2` (TCP, WebSocket) and `HBBS_PORT-2` (TCP, client update files, 21114 by default). |
 | `HBBR_PORT` | `21117` | `veestadesk-hbbr -p ${HBBR_PORT}` | TCP port of the relay. It also listens on `HBBR_PORT+2` (WebSocket). |
 | `RELAY_SERVERS` | empty | `veestadesk-hbbs -r ${RELAY_SERVERS}` | relay server(s) the ID server announces to clients, comma separated, `host` or `host:port`. Empty: clients relay through the ID server's host on port 21116+1 = 21117. |
 | `KEY` | `_` | `-k ${KEY}` for **both** programs | access key; see [Key enforcement](#key-enforcement). Do not leave it empty: that disables the check. |
-| `HBBS_EXTRA_ARGS` | empty | appended to the `veestadesk-hbbs` command line | any other option below, e.g. `--mask 192.168.0.0/16` |
+| `HBBS_EXTRA_ARGS` | empty | appended to the `veestadesk-hbbs` command line | any other option below, e.g. `--mask 192.168.0.0/16`, or `--updates-dir none` to stop serving client update files |
 | `HBBR_EXTRA_ARGS` | empty | appended to the `veestadesk-hbbr` command line | |
 
 Resulting commands (from the units):
@@ -85,12 +85,13 @@ works without root if the file is readable, but the public key in
 -M, --rmem <NUMBER(default=0)>        Sets UDP recv buffer size, set system rmem_max first
 -s, --serial <NUMBER(default=0)>      Sets configure update serial number
 -u, --software-url <URL>              Sets download url of Veesta Desk software of newest version
+    --updates-dir <DIR(default=updates)>  Serves the client update files in DIR over HTTP on TCP port PORT-2 (21114 by default), read-only; none disables it
 -h, --help / -V, --version
 ```
 
 | Option | Notes |
 | --- | --- |
-| `-p` | main port; must be ≥ 3. Also opens `p-1` and `p+2`. |
+| `-p` | main port; must be ≥ 3. Also opens `p-1`, `p+2` and (unless `--updates-dir none`) `p-2`. |
 | `-k` | see [Key enforcement](#key-enforcement). Default when not given: `-` (enforce the generated key). |
 | `-r` | relay servers announced to clients. Each entry is checked by resolving it at start; unresolvable entries are dropped (`Invalid relay-servers …` in the log). The accepted list is logged as `relay-servers=[...]`. With several entries, each relay request gets the next one in rotation (`get_relay_server()` in `src/rendezvous_server.rs`). |
 | `--mask` | an IPv4 network (CIDR). Clients inside it are treated as LAN, which changes how direct/relayed connections are chosen. When set, the server's local IP is taken from `LOCAL-IP` or detected. |
@@ -98,6 +99,7 @@ works without root if the file is readable, but the public key in
 | `-s` | serial number of the rendezvous-server configuration pushed to clients. |
 | `-u` | URL of the newest client download; the server derives a version from it and tells clients. |
 | `-M` | UDP receive buffer in bytes; raise `net.core.rmem_max` first (e.g. `sudo sysctl -w net.core.rmem_max=52428800`). |
+| `--updates-dir` | directory of the client update files, served read-only over plain HTTP at `http://<server>:<p-2>/updates/` (21114 by default). Default `updates`, relative to the working directory, i.e. `/var/lib/veestadesk-server/updates` for the packaged install; also settable as `updates-dir=` in `.env`/`-c`. `none` (or empty) turns the listener off; in the packaged install put `--updates-dir none` into `HBBS_EXTRA_ARGS`. The listener starts even if the directory does not exist yet; if the port is taken it logs a warning and the ID server keeps running. Only `GET`/`HEAD` below `/updates/`, no directory listings, no hidden files, nothing outside the directory. Publish files with `deploy/publish-update.sh`; see [SELF_UPDATE.md](SELF_UPDATE.md) and the server README, section "Client update files". |
 | `-c FILE` | INI file without sections, `name=value` per line, using the long option names (e.g. `relay-servers=relay.example.net`). |
 
 How `veestadesk-hbbs` resolves settings (`init_args` in `src/common.rs`): it
@@ -326,7 +328,7 @@ Available Commands:
 | --- | --- |
 | `genkeypair` | prints `Public Key:  <base64>` and `Secret Key:  <base64>` of a new Ed25519 pair (nothing is written to disk) |
 | `validatekeypair PUB SEC` | signs a test message with `SEC` and verifies it with `PUB`; prints `Key pair is VALID` (exit 0) or an error such as `Key pair is INVALID` (exit 1) |
-| `doctor HOST` | resolves `HOST` (name or IP), compares reverse DNS, and tries TCP connections to ports 21114-21119 (`TCP Port 21116 (hbbs): OK in N ms` or `ERROR`). 21114 is the API port of the commercial upstream server and is expected to fail here. UDP and the key are not checked. |
+| `doctor HOST` | resolves `HOST` (name or IP), compares reverse DNS, and tries TCP connections to ports 21114-21119 (`TCP Port 21116 (hbbs): OK in N ms` or `ERROR`). It still labels 21114 "API" (the commercial upstream server's use of that port); on this server 21114 carries the client update files, so it answers when the port is open and `--updates-dir` is not `none`. UDP and the key are not checked. |
 | `version` (also `--version`, `-v`) | `veestadesk-utils 1.1.16` |
 
 Check the installed key pair:
@@ -339,7 +341,13 @@ sudo /opt/veestadesk-server/bin/veestadesk-utils validatekeypair \
 
 ## Version check
 
-`veestadesk-hbbs` makes no outgoing request by default. Only a build with
-`VEESTADESK_UPDATE_URL` set at compile time posts a version check to that URL
-once a day and logs `new version is available: …`. The upstream update API is
-never contacted.
+`veestadesk-hbbs` makes no outgoing request by default. Only a server built
+with `VEESTADESK_UPDATE_URL` set at compile time posts a version check to that
+URL once a day and logs `new version is available: …`. The client update tree
+on port 21114 is unrelated: the server only *serves* it and never checks it
+for its own version. The upstream update API is never contacted.
+
+Updating the server itself is done with `deploy/update.sh` or, in one step
+including migration from another installation, with
+`scripts/release/server-upgrade.sh`
+([SERVER_INSTALLATION.md](SERVER_INSTALLATION.md#updating-or-migrating-an-existing-server-in-one-step)).
